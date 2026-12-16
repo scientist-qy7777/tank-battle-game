@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:," />
+<meta name="description" content="Tank Battle: drive the blue tank against the Muse AI tank. First to win 3 rounds. / 坦克对战：驾驶蓝色坦克对战 Muse，先赢 3 个回合者胜。" />
 <title>坦克对战小游戏</title>
+<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
 <style>
   :root{
     color-scheme: light dark;
@@ -43,7 +45,7 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
   body{
-    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
     background:
       radial-gradient(900px 500px at 15% -10%, rgba(127,174,87,.20), transparent 60%),
       radial-gradient(800px 480px at 95% 0%, rgba(224,90,38,.13), transparent 55%),
@@ -128,6 +130,16 @@
     box-shadow:0 8px 22px rgba(61,90,46,.4);
   }
   .bigbtn:active{transform:translateY(1px)}
+  .lang-switch{
+    display:inline-flex;gap:3px;background:var(--panel-2);border:1.5px solid var(--line);
+    border-radius:99px;padding:3px;vertical-align:middle;
+  }
+  .card .lang-switch{margin-bottom:14px}
+  .lang-switch button{
+    border:none;background:transparent;color:var(--muted);border-radius:99px;
+    padding:6px 16px;font-weight:800;font-size:13.5px;min-height:34px;line-height:1.2;
+  }
+  .lang-switch button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
   .howto{font-size:13px;color:var(--muted);line-height:1.75;margin:14px 0 0;text-align:left}
   .howto b{color:var(--ink)}
   .countdown{
@@ -293,9 +305,9 @@
 <body>
 <main class="wrap">
   <!-- HUD -->
-  <section class="hud" aria-label="对战状态">
+  <section class="hud" id="hudSection" aria-label="对战状态">
     <div class="fighter you">
-      <div class="who"><span class="dot"></span>你<span class="tag">蓝色坦克 · 你来开</span></div>
+      <div class="who"><span class="dot"></span><span id="youName">你</span><span class="tag" id="youTag">蓝色坦克 · 你来开</span></div>
       <div class="hpbar"><div class="hpfill" id="hpYou"></div></div>
       <div class="hpnum" id="hpYouNum">装甲 100</div>
     </div>
@@ -305,7 +317,7 @@
       <div class="pips" id="pips" aria-hidden="true"></div>
     </div>
     <div class="fighter Muse">
-      <div class="who"><span class="dot"></span>Muse<span class="tag">橙色坦克 · 我来开</span></div>
+      <div class="who"><span class="dot"></span><span>Muse</span><span class="tag" id="claudeTag">橙色坦克 · 我来开</span></div>
       <div class="hpbar"><div class="hpfill" id="hpClaude"></div></div>
       <div class="hpnum" id="hpClaudeNum">装甲 100</div>
     </div>
@@ -318,21 +330,25 @@
 
     <div class="overlay" id="menuOverlay">
       <div class="card">
+        <div class="lang-switch" role="group" aria-label="Language / 语言">
+          <button type="button" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" data-lang="en" aria-pressed="false">English</button>
+        </div>
         <h1 id="menuTitle">坦克对战</h1>
         <p class="sub" id="menuSub">你开一辆，我开一辆。击毁对方坦克赢下回合，先赢 3 个回合者胜。<br>砖墙能打碎，钢墙打不穿，水面过不去但炮弹能飞过去。</p>
         <div class="vs">
-          <div class="side you">你<small>蓝色坦克</small></div>
+          <div class="side you"><span id="vsYouName">你</span><small id="vsYouSub">蓝色坦克</small></div>
           <div class="mid">VS</div>
-          <div class="side Muse">Muse<small>橙色坦克</small></div>
+          <div class="side Muse">Muse<small id="vsClaudeSub">橙色坦克</small></div>
         </div>
-        <div class="diff" role="group" aria-label="选择难度">
+        <div class="diff" id="diffGroup" role="group" aria-label="选择难度">
           <button type="button" data-diff="easy" aria-pressed="false">简单 · 我放点水</button>
           <button type="button" data-diff="normal" aria-pressed="true">普通 · 势均力敌</button>
           <button type="button" data-diff="hard" aria-pressed="false">困难 · 我全力以赴</button>
           <button type="button" data-diff="hell" aria-pressed="false">地狱 · 我不留情面</button>
         </div>
         <button type="button" class="bigbtn" id="startBtn">开始对战</button>
-        <p class="howto">
+        <p class="howto" id="howto">
           <b>电脑：</b>WASD / 方向键移动，鼠标瞄准，点击或空格开火，P 暂停。<br>
           <b>手机：</b>左摇杆移动，右摇杆瞄准并推到底自动开火，也可按住「开火」按钮。<br>
           <b>补给：</b>战场上会刷出维修、速射和护盾，抢到就是赚到——我也会抢。<br>
@@ -344,8 +360,8 @@
 
     <div class="overlay" id="pauseOverlay" hidden>
       <div class="card" style="max-width:340px">
-        <h1 style="font-size:30px">暂停</h1>
-        <p class="sub">喘口气，我在这儿等你。</p>
+        <h1 style="font-size:30px" id="pauseTitle">暂停</h1>
+        <p class="sub" id="pauseSub">喘口气，我在这儿等你。</p>
         <button type="button" class="bigbtn" id="resumeBtn">继续对战</button>
       </div>
     </div>
@@ -363,26 +379,26 @@
     <div class="brain-head">
       <span class="brain-dot" aria-hidden="true"></span>
       <div>
-        <div class="brain-title">Muse 大脑 · 实时思考</div>
-        <div class="brain-sub">说实话：橙色坦克不是我在云端逐帧遥控，而是写进页面里的 AI 程序在你的设备上实时运算。它会路径规划绕墙、算截击点预判、逐帧躲炮、低血量躲掩体探头，还会按命中率学习调整距离。下面就是它每一步的感知、决策和预判，一点不藏。</div>
+        <div class="brain-title" id="brainTitle">Muse 大脑 · 实时思考</div>
+        <div class="brain-sub" id="brainSub">说实话：橙色坦克不是我在云端逐帧遥控，而是写进页面里的 AI 程序在你的设备上实时运算。它会路径规划绕墙、算截击点预判、逐帧躲炮、低血量躲掩体探头，还会按命中率学习调整距离。下面就是它每一步的感知、决策和预判，一点不藏。</div>
       </div>
       <button type="button" id="brainToggle" aria-pressed="true">透视：开</button>
     </div>
     <div class="brain-body">
       <div class="brain-now">
-        <div class="lbl">当前意图</div>
+        <div class="lbl" id="brainNowLbl">当前意图</div>
         <div id="brainIntent">待机中</div>
         <div id="brainReason">还没开战。点「开始对战」后，我会不断感知距离、视线和来袭炮弹，再决定走位、抢补给还是开火。</div>
         <div class="brain-stats">
-          <div class="stat">与你的距离 / 视线<b id="bDist">—</b></div>
-          <div class="stat">瞄准预判提前量<b id="bLead">—</b></div>
-          <div class="stat">炮塔对齐误差<b id="bAlign">—</b></div>
-          <div class="stat">开火冷却 / 适应距离<b id="bCooldown">—</b></div>
+          <div class="stat"><span id="statDistLbl">与你的距离 / 视线</span><b id="bDist">—</b></div>
+          <div class="stat"><span id="statLeadLbl">瞄准预判提前量</span><b id="bLead">—</b></div>
+          <div class="stat"><span id="statAlignLbl">炮塔对齐误差</span><b id="bAlign">—</b></div>
+          <div class="stat"><span id="statCooldownLbl">开火冷却 / 适应距离</span><b id="bCooldown">—</b></div>
         </div>
         <div class="brain-params" id="bParams"></div>
       </div>
       <div class="brain-log-wrap">
-        <div class="brain-log-title">思考流水账（最新在最上面）</div>
+        <div class="brain-log-title" id="brainLogTitle">思考流水账（最新在最上面）</div>
         <ol id="brainLog" aria-live="off"></ol>
       </div>
     </div>
@@ -393,23 +409,27 @@
     <button type="button" id="pauseBtn">暂停</button>
     <button type="button" id="restartBtn">重新开始</button>
     <button type="button" id="soundBtn" aria-pressed="true">音效：开</button>
+    <span class="lang-switch" role="group" aria-label="Language / 语言">
+      <button type="button" data-lang="zh" aria-pressed="true">中文</button>
+      <button type="button" data-lang="en" aria-pressed="false">English</button>
+    </span>
     <span class="hint">
-      <span class="kb-hint">WASD / 方向键移动 · 鼠标瞄准 · 点击 / 空格开火 · P 暂停</span>
-      <span class="touch-hint">左摇杆移动 · 右摇杆瞄准开火</span>
+      <span class="kb-hint" id="kbHint">WASD / 方向键移动 · 鼠标瞄准 · 点击 / 空格开火 · P 暂停</span>
+      <span class="touch-hint" id="touchHint">左摇杆移动 · 右摇杆瞄准开火</span>
     </span>
   </section>
 
   <!-- Touch controls -->
-  <section class="touch" aria-label="触屏控制">
+  <section class="touch" id="touchSection" aria-label="触屏控制">
     <div class="stick-zone">
       <div class="stick" id="stickMove"><div class="knob"></div></div>
-      <span class="lbl">移动</span>
+      <span class="lbl" id="moveLbl">移动</span>
     </div>
     <div class="right-cluster">
       <button type="button" class="firebtn" id="fireBtn">开火</button>
       <div class="stick-zone">
         <div class="stick" id="stickAim"><div class="knob"></div></div>
-        <span class="lbl">瞄准 · 开火</span>
+        <span class="lbl" id="aimLbl">瞄准 · 开火</span>
       </div>
     </div>
   </section>
@@ -422,10 +442,10 @@
 var W = 960, H = 640, CELL = 40;
 var WIN_SCORE = 3, ROUND_TIME = 90, MAX_HP = 100, BULLET_DMG = 20;
 var DIFFS = {
-  easy:   { label:"简单", aiSpeed:138, aiCooldown:0.85, aimErr:0.140, predict:0.35, turretTurn:2.5, dodge:0.35, react:0.26, bulletSpeed:540, fireRange:520, fireAlign:0.090, tactic:0.30, dash:1.15, jukeInterval:1.70 },
-  normal: { label:"普通", aiSpeed:164, aiCooldown:0.58, aimErr:0.060, predict:0.80, turretTurn:3.4, dodge:0.75, react:0.14, bulletSpeed:555, fireRange:610, fireAlign:0.065, tactic:0.75, dash:1.32, jukeInterval:1.00 },
-  hard:   { label:"困难", aiSpeed:180, aiCooldown:0.46, aimErr:0.028, predict:1.00, turretTurn:4.4, dodge:1.00, react:0.09, bulletSpeed:575, fireRange:670, fireAlign:0.050, tactic:1.00, dash:1.45, jukeInterval:0.65 },
-  hell:   { label:"地狱", aiSpeed:190, aiCooldown:0.39, aimErr:0.012, predict:1.05, turretTurn:5.2, dodge:1.15, react:0.06, bulletSpeed:595, fireRange:730, fireAlign:0.040, tactic:1.00, dash:1.55, jukeInterval:0.48 }
+  easy:   { label:"简单", labelEn:"Easy", aiSpeed:138, aiCooldown:0.85, aimErr:0.140, predict:0.35, turretTurn:2.5, dodge:0.35, react:0.26, bulletSpeed:540, fireRange:520, fireAlign:0.090, tactic:0.30, dash:1.15, jukeInterval:1.70 },
+  normal: { label:"普通", labelEn:"Normal", aiSpeed:164, aiCooldown:0.58, aimErr:0.060, predict:0.80, turretTurn:3.4, dodge:0.75, react:0.14, bulletSpeed:555, fireRange:610, fireAlign:0.065, tactic:0.75, dash:1.32, jukeInterval:1.00 },
+  hard:   { label:"困难", labelEn:"Hard", aiSpeed:180, aiCooldown:0.46, aimErr:0.028, predict:1.00, turretTurn:4.4, dodge:1.00, react:0.09, bulletSpeed:575, fireRange:670, fireAlign:0.050, tactic:1.00, dash:1.45, jukeInterval:0.65 },
+  hell:   { label:"地狱", labelEn:"Hell", aiSpeed:190, aiCooldown:0.39, aimErr:0.012, predict:1.05, turretTurn:5.2, dodge:1.15, react:0.06, bulletSpeed:595, fireRange:730, fireAlign:0.040, tactic:1.00, dash:1.55, jukeInterval:0.48 }
 };
 var difficulty = "normal";
 
@@ -434,6 +454,72 @@ function $(id){ return document.getElementById(id); }
 var canvas = $("game"), ctx = canvas.getContext("2d");
 var arenaEl = $("arena"), menuOverlay = $("menuOverlay"), pauseOverlay = $("pauseOverlay");
 var countdownEl = $("countdown"), commentText = $("commentText");
+
+/* ================= Language (中文 / English) =================
+   Default: ?lang=zh|en wins, otherwise the browser language
+   (Chinese browsers get Chinese, everyone else English — e.g. Poki).
+   Switchable any time from the menu card or the toolbar. */
+var lang = (function(){
+  try{
+    var q = new URLSearchParams(window.location.search).get("lang");
+    if (q === "en" || q === "zh") return q;
+  }catch(e){}
+  var nav = (navigator.language || "zh").toLowerCase();
+  return nav.indexOf("zh") === 0 ? "zh" : "en";
+})();
+function L(zh, en){ return lang === "en" ? en : zh; }
+function diffLabel(key){ return lang === "en" ? DIFFS[key].labelEn : DIFFS[key].label; }
+function powerupName(type){
+  return type === "repair" ? L("维修","Repair")
+       : type === "rapid"  ? L("速射","Rapid fire")
+       :                     L("护盾","Shield");
+}
+var matchResult = null; // {youWon:boolean} once a match has ended
+
+/* ================= Poki SDK (optional) =================
+   On Poki / in the Poki Inspector the SDK script in <head> provides
+   window.PokiSDK; everywhere else (Muse, GitHub Pages, a local file)
+   every call below is a no-op and the game runs exactly as before. */
+var pokiReady = false, pokiPlaying = false, hasStartedMatch = false;
+function pokiGameplayStart(){
+  if (!pokiReady || pokiPlaying) return;
+  pokiPlaying = true;
+  try{ PokiSDK.gameplayStart(); }catch(e){}
+}
+function pokiGameplayStop(){
+  if (!pokiReady || !pokiPlaying) return;
+  pokiPlaying = false;
+  try{ PokiSDK.gameplayStop(); }catch(e){}
+}
+/* Commercial break at natural stops (rematch / restart / unpause).
+   Poki decides whether an ad actually shows; audio + input are
+   muted while it runs, per Poki's requirements. */
+function pokiBreakThen(cb){
+  var done = false;
+  function finish(){
+    if (done) return; done = true;
+    if (masterGain) masterGain.gain.value = 0.45;
+    cb();
+  }
+  if (!pokiReady || !window.PokiSDK || !PokiSDK.commercialBreak){ cb(); return; }
+  try{
+    keys = {}; mouse.down = false; fireHeld = false;
+    var p = PokiSDK.commercialBreak(function(){
+      if (masterGain) masterGain.gain.value = 0;
+    });
+    if (p && p.then) p.then(finish, finish); else finish();
+  }catch(e){ finish(); }
+}
+try{
+  if (window.PokiSDK && PokiSDK.init){
+    PokiSDK.init().then(function(){
+      pokiReady = true;
+      try{ PokiSDK.gameLoadingFinished(); }catch(e){}
+    }).catch(function(){
+      try{ PokiSDK.gameLoadingFinished(); }catch(e){}
+    });
+  }
+}catch(e){}
 
 /* ================= Audio (synthesized) ================= */
 var audioCtx = null, masterGain = null, soundOn = true, noiseBuf = null;
@@ -544,7 +630,7 @@ function makeTank(isPlayer){
     thinkTimer:0, strafeDir:1, strafeTimer:2, aimErr:0, moveAngle:isPlayer?0:Math.PI,
     targetX:0, targetY:0, stuckTimer:0, lastX:0, lastY:0, escapeTimer:0, escapeAngle:0,
     // exposed thinking state (shown in the brain panel / arena overlay)
-    intentKey:"", intent:"思考中", intentReason:"", los:false, dToPlayer:0,
+    intentKey:"", intent:L("思考中","Thinking"), intentReason:"", los:false, dToPlayer:0,
     aimX:0, aimY:0, leadPx:0, turretErr:0, dodgeUntil:-1, dodgeAngle:0,
     // upgraded brain state
     path:[], pathI:0, dashUntil:-1, dashAngle:0, dashPower:1, jukeTimer:1.2,
@@ -564,43 +650,58 @@ function resetRound(){
   updateHUD(); updateTimerLabel();
 }
 function startMatch(){
+  hasStartedMatch = true;
+  matchResult = null;
   scoreYou = 0; scoreClaude = 0; round = 1;
   brain.decisions = 0; brain.shots = 0; brain.dodges = 0; brain.hits = 0; brain.adaptRange = 265;
   resetRound();
   brain.lastIntentKey = ""; brain.lastLos = null; brain.lastHeartbeatAt = gameTime;
   $("brainLog").innerHTML = "";
   menuOverlay.hidden = true; pauseOverlay.hidden = true;
+  $("pauseBtn").textContent = L("暂停","Pause");
   beginCountdown();
-  say("来吧！第 1 回合——盯着「Muse 大脑」面板，你能看到我每一步怎么想。", true);
+  say(L("来吧！第 1 回合——盯着「Muse 大脑」面板，你能看到我每一步怎么想。",
+        "Let's go! Round 1 — keep an eye on the Muse Brain panel and you'll see exactly how I think."), true);
 }
 function beginCountdown(){
   state = "countdown"; stateTimer = 1.35;
   countdownEl.hidden = false;
-  countdownEl.textContent = "第 " + round + " 回合";
+  countdownEl.textContent = L("第 " + round + " 回合", "Round " + round);
   brain.lastIntentKey = ""; brain.lastLos = null; brain.lastHeartbeatAt = gameTime;
-  brainLog("开局", "第 " + round + " 回合。" + brainParamsText());
+  brainLog(L("开局","Start"), L("第 " + round + " 回合。","Round " + round + ". ") + brainParamsText());
 }
 function endRound(winner){ // winner: "you" | "Muse" | "draw"
   state = "roundEnd"; stateTimer = 2.4;
-  if (winner === "you"){ scoreYou++; say(pick(["这一回合归你了……下一回合我可不客气。","好吧，你赢了这回合。我正在复盘。","被你击毁了。等着，我马上回来。"]), true); }
-  else if (winner === "Muse"){ scoreClaude++; say(pick(["这一回合我拿下了！还来吗？","哈哈，我的炮还是快了一点。","回合归我。别灰心，下一回合见真章。"]), true); }
-  else say("同归于尽！这一回合算平局。", true);
-  brainLog("复盘", "第 " + round + " 回合结束，比分 " + scoreYou + " : " + scoreClaude +
-    "。本局累计决策 " + brain.decisions + " 次、开火 " + brain.shots + " 次（命中 " +
-    brain.hits + " 次" + (brain.shots ? "，命中率 " + Math.round(brain.hits/brain.shots*100) + "%" : "") +
-    "）、躲炮 " + brain.dodges + " 次。");
+  pokiGameplayStop();
+  if (winner === "you"){ scoreYou++; say(pick([
+    L("这一回合归你了……下一回合我可不客气。","That round is yours… I won't go easy next round."),
+    L("好吧，你赢了这回合。我正在复盘。","Okay, you take that round. I'm reviewing what went wrong."),
+    L("被你击毁了。等着，我马上回来。","You blew me up. Just wait — I'll be right back.")]), true); }
+  else if (winner === "Muse"){ scoreClaude++; say(pick([
+    L("这一回合我拿下了！还来吗？","That round is mine! Ready for another?"),
+    L("哈哈，我的炮还是快了一点。","Ha! My cannon was just a touch faster."),
+    L("回合归我。别灰心，下一回合见真章。","Round to me. Don't lose heart — next round decides it.")]), true); }
+  else say(L("同归于尽！这一回合算平局。","We took each other out! That round is a draw."), true);
+  brainLog(L("复盘","Review"),
+    L("第 " + round + " 回合结束，比分 " + scoreYou + " : " + scoreClaude +
+      "。本局累计决策 " + brain.decisions + " 次、开火 " + brain.shots + " 次（命中 " +
+      brain.hits + " 次" + (brain.shots ? "，命中率 " + Math.round(brain.hits/brain.shots*100) + "%" : "") +
+      "）、躲炮 " + brain.dodges + " 次。",
+      "Round " + round + " over, score " + scoreYou + " : " + scoreClaude +
+      ". Match totals so far: " + brain.decisions + " decisions, " + brain.shots + " shots (" +
+      brain.hits + " hits" + (brain.shots ? ", " + Math.round(brain.hits/brain.shots*100) + "% accuracy" : "") +
+      "), " + brain.dodges + " shells dodged."));
   updateHUD();
 }
 function endMatch(){
   state = "matchEnd";
+  pokiGameplayStop();
   var youWon = scoreYou > scoreClaude;
-  $("menuTitle").textContent = youWon ? "你赢了！" : "我赢了！";
-  $("menuSub").innerHTML = youWon
-    ? "比分 " + scoreYou + " : " + scoreClaude + "。甘拜下风，你的走位和炮法都在线。<br>不服？哦不，是我不服——再来一局！"
-    : "比分 " + scoreYou + " : " + scoreClaude + "。这一局我笑到了最后。<br>调整一下战术，再来挑战我吧！";
-  $("startBtn").textContent = "再来一局";
+  matchResult = { youWon: youWon };
+  renderMenu();
   menuOverlay.hidden = false;
-  say(youWon ? "你赢了整场比赛，厉害！再来一局让我扳回来？" : "我赢了整场比赛！要不要再来一局复仇？", true);
+  say(youWon ? L("你赢了整场比赛，厉害！再来一局让我扳回来？","You won the whole match — impressive! One more so I can get my revenge?")
+             : L("我赢了整场比赛！要不要再来一局复仇？","I won the whole match! Fancy a rematch for revenge?"), true);
 }
 
 /* ================= Commentary ================= */
@@ -637,17 +738,20 @@ function setIntent(key, title, reason){
   ai.intentKey = key; ai.intent = title; ai.intentReason = reason;
   if (state === "playing" && brain.lastIntentKey !== key){
     brain.lastIntentKey = key;
-    brainLog("决策", "「" + title + "」" + reason);
+    brainLog(L("决策","Decide"), L("「" + title + "」", "\"" + title + "\" ") + reason);
   }
 }
 function dirName(a){
-  var dirs = ["向东","向东南","向南","向西南","向西","向西北","向北","向东北"];
+  var dirs = lang === "en"
+    ? ["east","south-east","south","south-west","west","north-west","north","north-east"]
+    : ["向东","向东南","向南","向西南","向西","向西北","向北","向东北"];
   var idx = Math.round((((a % (Math.PI*2)) + Math.PI*2) % (Math.PI*2)) / (Math.PI/4)) % 8;
   return dirs[idx];
 }
 function brainParamsText(){
   var cfg = DIFFS[difficulty];
-  return DIFFS[difficulty].label + "难度参数：每 " + cfg.react.toFixed(2) +
+  return L(
+    diffLabel(difficulty) + "难度参数：每 " + cfg.react.toFixed(2) +
     " 秒重新决策一次 · 瞄准误差上限 ±" + (cfg.aimErr*57.3).toFixed(1) +
     "° · 截击预判 " + Math.round(cfg.predict*100) +
     "% · 躲炮反应 " + Math.round(Math.min(1,cfg.dodge)*100) +
@@ -655,7 +759,16 @@ function brainParamsText(){
     "% · 炮弹速度 " + cfg.bulletSpeed +
     "。已决策 " + brain.decisions + " 次 · 开火 " + brain.shots +
     " 次（命中 " + brain.hits + " 次）· 成功躲炮 " + brain.dodges +
-    " 次 · 当前适应交战距离 " + Math.round(brain.adaptRange) + "px。";
+    " 次 · 当前适应交战距离 " + Math.round(brain.adaptRange) + "px。",
+    diffLabel(difficulty) + " settings: re-decides every " + cfg.react.toFixed(2) +
+    "s · aim error up to ±" + (cfg.aimErr*57.3).toFixed(1) +
+    "° · intercept prediction " + Math.round(cfg.predict*100) +
+    "% · dodge reaction " + Math.round(Math.min(1,cfg.dodge)*100) +
+    "% · tactical scoring " + Math.round(cfg.tactic*100) +
+    "% · shell speed " + cfg.bulletSpeed +
+    ". So far: " + brain.decisions + " decisions · " + brain.shots +
+    " shots (" + brain.hits + " hits) · " + brain.dodges +
+    " shells dodged · adapted engagement range " + Math.round(brain.adaptRange) + "px.");
 }
 function updateBrainUI(){
   var panel = $("brainPanel");
@@ -663,27 +776,33 @@ function updateBrainUI(){
   var live = state === "playing";
   if (panel.classList.contains("live") !== live) panel.classList.toggle("live", live);
   if (state === "menu"){
-    $("brainIntent").textContent = "待机中";
-    $("brainReason").textContent = "还没开战。点「开始对战」后，我每 " +
-      DIFFS[difficulty].react.toFixed(2) + " 秒重新决策一次：先感知距离、视线和来袭炮弹，再决定走位、抢补给还是开火。";
+    $("brainIntent").textContent = L("待机中","Standing by");
+    $("brainReason").textContent = L(
+      "还没开战。点「开始对战」后，我每 " + DIFFS[difficulty].react.toFixed(2) +
+      " 秒重新决策一次：先感知距离、视线和来袭炮弹，再决定走位、抢补给还是开火。",
+      "No battle yet. Hit Start battle and I'll re-decide every " + DIFFS[difficulty].react.toFixed(2) +
+      "s: first sensing distance, line of sight and incoming shells, then choosing whether to reposition, race for a power-up, or fire.");
   } else if (state === "matchEnd"){
-    $("brainIntent").textContent = "比赛结束，复盘中";
-    $("brainReason").textContent = "这一局我一共决策了 " + brain.decisions +
-      " 次、开火 " + brain.shots + " 次、躲开炮弹 " + brain.dodges + " 次。再来一局，流水账重新记。";
+    $("brainIntent").textContent = L("比赛结束，复盘中","Match over — reviewing");
+    $("brainReason").textContent = L(
+      "这一局我一共决策了 " + brain.decisions + " 次、开火 " + brain.shots +
+      " 次、躲开炮弹 " + brain.dodges + " 次。再来一局，流水账重新记。",
+      "That match I made " + brain.decisions + " decisions, fired " + brain.shots +
+      " shots and dodged " + brain.dodges + " shells. Play again and the log starts fresh.");
   } else {
-    $("brainIntent").textContent = gameTime < ai.dodgeUntil ? "躲炮弹！" : ai.intent;
-    $("brainReason").textContent = ai.intentReason || "正在观察你的走位……";
+    $("brainIntent").textContent = gameTime < ai.dodgeUntil ? L("躲炮弹！","Dodging a shell!") : ai.intent;
+    $("brainReason").textContent = ai.intentReason || L("正在观察你的走位……","Watching how you drive…");
   }
   if (state === "menu" || state === "matchEnd"){
-    $("bDist").textContent = "—（开战后实时感知）";
+    $("bDist").textContent = L("—（开战后实时感知）","— (live once battle starts)");
     $("bLead").textContent = "—";
     $("bAlign").textContent = "—";
     $("bCooldown").textContent = "—";
   } else {
-    $("bDist").textContent = Math.round(ai.dToPlayer) + " px · " + (ai.los ? "有通视" : "被墙挡住");
-    $("bLead").textContent = Math.round(ai.leadPx) + " px" + (ai.leadPx > 8 ? "（打你将要到的位置）" : "（你没怎么动）");
-    $("bAlign").textContent = "误差 " + (ai.turretErr*57.3).toFixed(1) + "°" + (ai.turretErr < 0.07 ? " · 可开火" : " · 还在转炮塔");
-    $("bCooldown").textContent = (ai.cooldown > 0 ? "还差 " + ai.cooldown.toFixed(2) + " 秒" : "就绪") +
+    $("bDist").textContent = Math.round(ai.dToPlayer) + " px · " + (ai.los ? L("有通视","clear sight") : L("被墙挡住","blocked by a wall"));
+    $("bLead").textContent = Math.round(ai.leadPx) + " px" + (ai.leadPx > 8 ? L("（打你将要到的位置）"," (aiming where you'll be)") : L("（你没怎么动）"," (you're barely moving)"));
+    $("bAlign").textContent = L("误差 ","off by ") + (ai.turretErr*57.3).toFixed(1) + "°" + (ai.turretErr < 0.07 ? L(" · 可开火"," · ready to fire") : L(" · 还在转炮塔"," · turret still turning"));
+    $("bCooldown").textContent = (ai.cooldown > 0 ? L("还差 " + ai.cooldown.toFixed(2) + " 秒", ai.cooldown.toFixed(2) + "s to go") : L("就绪","ready")) +
       " · " + Math.round(ai.adaptRange) + "px";
   }
   $("bParams").textContent = brainParamsText();
@@ -693,11 +812,11 @@ function updateBrainUI(){
 function updateHUD(){
   $("hpYou").style.transform = "scaleX(" + clamp(player.hp/MAX_HP,0,1) + ")";
   $("hpClaude").style.transform = "scaleX(" + clamp(ai.hp/MAX_HP,0,1) + ")";
-  $("hpYouNum").textContent = "装甲 " + Math.max(0,Math.round(player.hp));
-  $("hpClaudeNum").textContent = "装甲 " + Math.max(0,Math.round(ai.hp));
+  $("hpYouNum").textContent = L("装甲 ","Armor ") + Math.max(0,Math.round(player.hp));
+  $("hpClaudeNum").textContent = L("装甲 ","Armor ") + Math.max(0,Math.round(ai.hp));
   $("scoreYou").textContent = scoreYou;
   $("scoreClaude").textContent = scoreClaude;
-  $("roundLabel").textContent = "第 " + round + " 回合";
+  $("roundLabel").textContent = L("第 " + round + " 回合", "Round " + round);
   var html = "";
   for (var i=0;i<WIN_SCORE;i++) html += '<span class="' + (i<scoreYou?"on-you":"off") + '">●</span>';
   html += '<span class="off">|</span>';
@@ -780,9 +899,9 @@ function damageTank(t, dmg, fromPlayer){
   if (!t.alive) return false;
   if (gameTime < t.shieldUntil){
     burst(t.x,t.y,10,["#9fdcff","#ffffff"],180,3.5,0.3);
-    floaters.push({x:t.x,y:t.y-34,text:"护盾挡下！",color:"#9fdcff",life:0.9});
+    floaters.push({x:t.x,y:t.y-34,text:L("护盾挡下！","Shield blocked it!"),color:"#9fdcff",life:0.9});
     sfx.shieldHit();
-    say(t.isPlayer ? "护盾救了你一命……" : "哎，我的护盾挡下了！");
+    say(t.isPlayer ? L("护盾救了你一命……","That shield just saved you…") : L("哎，我的护盾挡下了！","Ha — my shield ate that one!"));
     return false;
   }
   t.hp -= dmg; t.hitFlash = 0.14;
@@ -798,11 +917,21 @@ function damageTank(t, dmg, fromPlayer){
     return true;
   }
   if (fromPlayer && !t.isPlayer){
-    if (t.hp <= 30) say(pick(["我快撑不住了……但我不会认输！","装甲告急！得找个维修包了。"]));
-    else say(pick(["哎哟，这一炮够准！","被你打中了，我要认真了。","好炮法！不过我还没倒下。"]));
+    if (t.hp <= 30) say(pick([
+      L("我快撑不住了……但我不会认输！","I'm barely holding together… but I won't give up!"),
+      L("装甲告急！得找个维修包了。","Armor critical! I need a repair pack.")]));
+    else say(pick([
+      L("哎哟，这一炮够准！","Ouch — that shot was right on target!"),
+      L("被你打中了，我要认真了。","You hit me. Time to get serious."),
+      L("好炮法！不过我还没倒下。","Nice shot! But I'm still standing.")]));
   } else if (!fromPlayer && t.isPlayer){
-    if (t.hp <= 30) say(pick(["你的装甲快见底了，小心！","再来一炮就……你躲得掉吗？"]));
-    else say(pick(["打中你了！","这一炮怎么样？","别躲，下一发还来！"]));
+    if (t.hp <= 30) say(pick([
+      L("你的装甲快见底了，小心！","Your armor is almost gone — careful!"),
+      L("再来一炮就……你躲得掉吗？","One more hit and… think you can dodge it?")]));
+    else say(pick([
+      L("打中你了！","Got you!"),
+      L("这一炮怎么样？","How was that shot?"),
+      L("别躲，下一发还来！","No hiding — the next shell is coming!")]));
   }
   return true;
 }
@@ -815,23 +944,34 @@ function spawnPowerup(){
     if (tankBlocked(x,y,24)) continue;
     if (dist(x,y,player.x,player.y) < 130 || dist(x,y,ai.x,ai.y) < 130) continue;
     powerups.push({x:x,y:y,type:type,life:14,born:gameTime});
-    brainLog("感知", (type==="repair"?"维修":type==="rapid"?"速射":"护盾") +
-      "补给刷出来了：离我 " + Math.round(dist(x,y,ai.x,ai.y)) +
-      "px，离你 " + Math.round(dist(x,y,player.x,player.y)) + "px。我先算算值不值得抢。");
-    say(pick(["补给刷出来了，看谁先抢到！","有补给！我可不会让着你。","补给出现——冲啊！"]));
+    brainLog(L("感知","Sense"), L(
+      powerupName(type) + "补给刷出来了：离我 " + Math.round(dist(x,y,ai.x,ai.y)) +
+      "px，离你 " + Math.round(dist(x,y,player.x,player.y)) + "px。我先算算值不值得抢。",
+      "A " + powerupName(type).toLowerCase() + " power-up spawned: " + Math.round(dist(x,y,ai.x,ai.y)) +
+      "px from me, " + Math.round(dist(x,y,player.x,player.y)) + "px from you. Let me work out if it's worth racing for."));
+    say(pick([
+      L("补给刷出来了，看谁先抢到！","A power-up just spawned — race you to it!"),
+      L("有补给！我可不会让着你。","Power-up! I'm not letting you have that one."),
+      L("补给出现——冲啊！","Power-up on the field — go, go, go!")]));
     return;
   }
 }
 function applyPowerup(t,p){
-  var names = {repair:"维修 +35", rapid:"速射！", shield:"护盾！"};
+  var names = {repair:L("维修 +35","Repair +35"), rapid:L("速射！","Rapid fire!"), shield:L("护盾！","Shield!")};
   if (p.type === "repair") t.hp = clamp(t.hp+35,0,MAX_HP);
   if (p.type === "rapid") t.rapidUntil = gameTime + 7;
   if (p.type === "shield") t.shieldUntil = gameTime + 7;
   floaters.push({x:t.x,y:t.y-40,text:names[p.type],color:"#b8f28a",life:1.2});
   burst(p.x,p.y,18,["#b8f28a","#ffffff","#ffd27a"],200,4,0.5);
   sfx.pickup(); updateHUD();
-  if (t.isPlayer) say(pick(["被你抢先了！","好吧，这个补给归你。","你手速真快……"]));
-  else say(pick(["补给归我了！","抢到了，这下优势在我。","嘿嘿，我先到一步。"]));
+  if (t.isPlayer) say(pick([
+    L("被你抢先了！","You beat me to it!"),
+    L("好吧，这个补给归你。","Fine, that power-up is yours."),
+    L("你手速真快……","You're quick…")]));
+  else say(pick([
+    L("补给归我了！","That power-up is mine!"),
+    L("抢到了，这下优势在我。","Got it — advantage me."),
+    L("嘿嘿，我先到一步。","Heh, I got there first.")]));
 }
 
 /* ================= Input ================= */
@@ -1119,9 +1259,11 @@ function updateAI(dt){
   if (brain.lastLos !== null && brain.lastLos !== los &&
       gameTime - brain.lastLosLogAt > 1.4){
     brain.lastLosLogAt = gameTime;
-    brainLog("感知", los
-      ? "重新看到你了，视线通畅（距离 " + Math.round(dToPlayer) + "px），可以瞄准开火。"
-      : "视线被墙挡住了，我不会盲目开火，先移动找射界。");
+    brainLog(L("感知","Sense"), los
+      ? L("重新看到你了，视线通畅（距离 " + Math.round(dToPlayer) + "px），可以瞄准开火。",
+          "I can see you again — clear line of sight (" + Math.round(dToPlayer) + "px away), free to aim and fire.")
+      : L("视线被墙挡住了，我不会盲目开火，先移动找射界。",
+          "A wall is blocking my view. I won't fire blind — moving to find a firing angle first."));
   }
   brain.lastLos = los;
 
@@ -1160,13 +1302,15 @@ function updateAI(dt){
       if (gameTime - brain.lastDodgeLogAt > 1.2){
         brain.lastDodgeLogAt = gameTime;
         brain.dodges++;
-        brainLog("躲闪", "炮弹 " + tti.toFixed(2) + " 秒后到，预计从我 " +
-          Math.round(perpDist) + "px 处擦过——" + dirName(t.dashAngle) +
-          "加速横移闪开！");
+        brainLog(L("躲闪","Dodge"), L(
+          "炮弹 " + tti.toFixed(2) + " 秒后到，预计从我 " + Math.round(perpDist) +
+          "px 处擦过——" + dirName(t.dashAngle) + "加速横移闪开！",
+          "Shell arrives in " + tti.toFixed(2) + "s and should pass " + Math.round(perpDist) +
+          "px from me — dashing " + dirName(t.dashAngle) + " to slip clear!"));
       }
     } else if (gameTime - brain.lastMissDodgeLogAt > 2.2){
       brain.lastMissDodgeLogAt = gameTime;
-      brainLog("躲闪", "看到炮弹了，但这档难度我反应慢了半拍，没来得及躲……");
+      brainLog(L("躲闪","Dodge"), L("看到炮弹了，但这档难度我反应慢了半拍，没来得及躲……","I saw that shell, but on this difficulty my reaction was half a beat too slow to dodge…"));
     }
   }
 
@@ -1183,8 +1327,9 @@ function updateAI(dt){
     t.dashPower = 1.28;
     if (gameTime - brain.lastJukeLogAt > 2.6){
       brain.lastJukeLogAt = gameTime;
-      brainLog("走位", "你的炮塔已经锁定我了——开火前我先" +
-        dirName(t.dashAngle) + "变向，让你这一炮打空。");
+      brainLog(L("走位","Juke"), L(
+        "你的炮塔已经锁定我了——开火前我先" + dirName(t.dashAngle) + "变向，让你这一炮打空。",
+        "Your turret is locked onto me — changing direction " + dirName(t.dashAngle) + " before you fire, so that shot misses."));
     }
   }
 
@@ -1208,20 +1353,29 @@ function updateAI(dt){
         var rate = t.winHits/t.winShots;
         if (rate < 0.3 && t.adaptRange > 218){
           t.adaptRange -= 28; adapted = true;
-          brainLog("学习", "最近 " + t.winShots + " 炮只中了 " + t.winHits +
-            " 炮（命中率 " + Math.round(rate*100) + "%），太远了打不准——把交战距离拉近到 " +
-            Math.round(t.adaptRange) + "px。");
+          brainLog(L("学习","Learn"), L(
+            "最近 " + t.winShots + " 炮只中了 " + t.winHits + " 炮（命中率 " +
+            Math.round(rate*100) + "%），太远了打不准——把交战距离拉近到 " +
+            Math.round(t.adaptRange) + "px。",
+            "Only " + t.winHits + " of my last " + t.winShots + " shots landed (" +
+            Math.round(rate*100) + "% accuracy) — I'm too far away to aim well, so I'm closing the engagement range to " +
+            Math.round(t.adaptRange) + "px."));
         } else if (rate > 0.65 && t.adaptRange < 322){
           t.adaptRange += 18; adapted = true;
-          brainLog("学习", "命中率 " + Math.round(rate*100) +
-            "% 很稳，我拉开一点距离到 " + Math.round(t.adaptRange) +
-            "px，既能打中你又更安全。");
+          brainLog(L("学习","Learn"), L(
+            "命中率 " + Math.round(rate*100) + "% 很稳，我拉开一点距离到 " +
+            Math.round(t.adaptRange) + "px，既能打中你又更安全。",
+            Math.round(rate*100) + "% accuracy is rock solid, so I'm opening the range to " +
+            Math.round(t.adaptRange) + "px — I can still hit you, and it's safer for me."));
         }
       }
       if (!adapted && t.winTaken >= 3 && t.hp < player.hp && t.adaptRange < 338){
         t.adaptRange += 24;
-        brainLog("学习", "最近挨了 " + t.winTaken + " 炮还落下风，拉开距离到 " +
-          Math.round(t.adaptRange) + "px 风筝你，不跟你硬换血。");
+        brainLog(L("学习","Learn"), L(
+          "最近挨了 " + t.winTaken + " 炮还落下风，拉开距离到 " +
+          Math.round(t.adaptRange) + "px 风筝你，不跟你硬换血。",
+          "I've taken " + t.winTaken + " hits recently and I'm losing the trade, so I'm kiting out to " +
+          Math.round(t.adaptRange) + "px instead of swapping shots head-on."));
       }
       brain.adaptRange = t.adaptRange;
       t.winShots = 0; t.winHits = 0; t.winTaken = 0;
@@ -1246,7 +1400,7 @@ function updateAI(dt){
     /* 1) powerup race, judged by who actually gets there first */
     if (powerups.length){
       var p = powerups[0];
-      var pName = p.type==="repair" ? "维修" : (p.type==="rapid" ? "速射" : "护盾");
+      var pName = powerupName(p.type);
       var myEta = dist(t.x,t.y,p.x,p.y)/cfg.aiSpeed;
       var yourEta = dist(player.x,player.y,p.x,p.y)/178;
       var wantIt = false, deny = false;
@@ -1260,14 +1414,22 @@ function updateAI(dt){
       if (wantIt){
         tx = p.x; ty = p.y;
         intentKey = "powerup-" + p.type + (deny ? "-deny" : "");
-        intentTitle = deny ? "截胡维修包" : "抢" + pName + "补给";
+        intentTitle = deny ? L("截胡维修包","Stealing the repair pack")
+                           : L("抢" + pName + "补给", "Racing for the " + pName.toLowerCase() + " power-up");
         intentReason = deny
-          ? "我血量还行，但你只剩 " + Math.round(player.hp) +
-            " 装甲，这个维修包绝不能让你拿到。我 " + myEta.toFixed(1) +
-            " 秒能到、你 " + yourEta.toFixed(1) + " 秒，截胡！"
-          : "算过路程了：我 " + myEta.toFixed(1) + " 秒到补给、你 " +
-            yourEta.toFixed(1) + " 秒。" +
-            (p.type === "repair" ? "我装甲只剩 " + Math.round(t.hp) + "，先回血。" : "拿下" + pName + "占便宜。");
+          ? L("我血量还行，但你只剩 " + Math.round(player.hp) +
+              " 装甲，这个维修包绝不能让你拿到。我 " + myEta.toFixed(1) +
+              " 秒能到、你 " + yourEta.toFixed(1) + " 秒，截胡！",
+              "My armor is fine, but you're down to " + Math.round(player.hp) +
+              " — you must not get that repair pack. I arrive in " + myEta.toFixed(1) +
+              "s, you in " + yourEta.toFixed(1) + "s. Stealing it!")
+          : L("算过路程了：我 " + myEta.toFixed(1) + " 秒到补给、你 " +
+              yourEta.toFixed(1) + " 秒。" +
+              (p.type === "repair" ? "我装甲只剩 " + Math.round(t.hp) + "，先回血。" : "拿下" + pName + "占便宜。"),
+              "I did the math: I reach the power-up in " + myEta.toFixed(1) + "s, you in " +
+              yourEta.toFixed(1) + "s. " +
+              (p.type === "repair" ? "I'm down to " + Math.round(t.hp) + " armor, so healing comes first."
+                                   : "Grabbing " + pName.toLowerCase() + " gives me the edge."));
       }
     }
 
@@ -1276,9 +1438,12 @@ function updateAI(dt){
       var ptS = chooseEngagePoint(t, cfg, pref, false);
       if (ptS){ tx = ptS.x; ty = ptS.y; }
       t.holdFire = true;
-      intentKey = "shield-avoid"; intentTitle = "避开你的护盾";
-      intentReason = "你护盾还剩 " + (player.shieldUntil-gameTime).toFixed(1) +
-        " 秒，现在开火纯属浪费炮弹。我拉开距离风筝你，等护盾一消失立刻反打。";
+      intentKey = "shield-avoid"; intentTitle = L("避开你的护盾","Waiting out your shield");
+      intentReason = L(
+        "你护盾还剩 " + (player.shieldUntil-gameTime).toFixed(1) +
+        " 秒，现在开火纯属浪费炮弹。我拉开距离风筝你，等护盾一消失立刻反打。",
+        "Your shield has " + (player.shieldUntil-gameTime).toFixed(1) +
+        "s left, so firing now just wastes shells. I'll kite at range and counter-attack the moment it drops.");
     }
 
     /* 3) hurt: cover-and-peek instead of trading shots */
@@ -1287,15 +1452,18 @@ function updateAI(dt){
         var cover = findCoverPoint(t);
         if (cover){
           tx = cover.x; ty = cover.y;
-          intentKey = "cover"; intentTitle = "躲掩体装填";
-          intentReason = "我只剩 " + Math.round(t.hp) +
-            " 装甲，硬换血必输。先躲到掩体后断开你的视线，等炮装填好再探头打一炮就缩回来。";
+          intentKey = "cover"; intentTitle = L("躲掩体装填","Reloading behind cover");
+          intentReason = L(
+            "我只剩 " + Math.round(t.hp) +
+            " 装甲，硬换血必输。先躲到掩体后断开你的视线，等炮装填好再探头打一炮就缩回来。",
+            "I'm down to " + Math.round(t.hp) +
+            " armor — trading shots head-on would finish me. I'll break your line of sight behind cover, reload, then peek out for one shot and duck back.");
         }
       } else {
         var ptP = chooseEngagePoint(t, cfg, pref, true);
         if (ptP){ tx = ptP.x; ty = ptP.y; }
-        intentKey = "peek"; intentTitle = "探头射击";
-        intentReason = "炮装填好了，从掩体边探头抢一个有通视的射击位，打完立刻缩回去。";
+        intentKey = "peek"; intentTitle = L("探头射击","Peeking to shoot");
+        intentReason = L("炮装填好了，从掩体边探头抢一个有通视的射击位，打完立刻缩回去。","Cannon reloaded — peeking from the edge of cover for a clear shot, then ducking straight back.");
       }
     }
 
@@ -1306,44 +1474,64 @@ function updateAI(dt){
         var ang0 = Math.atan2(t.y-player.y, t.x-player.x) + 0.55*t.strafeDir;
         tx = player.x + Math.cos(ang0)*pref;
         ty = player.y + Math.sin(ang0)*pref;
-        intentKey = "orbit"; intentTitle = "绕圈走位";
-        intentReason = "绕着你走位保持通视，距离 " + Math.round(dToPlayer) + "px。";
+        intentKey = "orbit"; intentTitle = L("绕圈走位","Circling you");
+        intentReason = L("绕着你走位保持通视，距离 " + Math.round(dToPlayer) + "px。","Circling you while keeping line of sight, " + Math.round(dToPlayer) + "px away.");
       } else {
         var pt = chooseEngagePoint(t, cfg, pref, true);
         if (pt){ tx = pt.x; ty = pt.y; }
         else { tx = player.x; ty = player.y; }
         if (!los){
-          intentKey = "hunt-flank"; intentTitle = "绕侧抢射界";
-          intentReason = "视线被墙挡住（距离 " + Math.round(dToPlayer) +
-            "px）。我用路径规划绕过掩体，抢一个能看到你、又在你炮塔侧面的射击位。";
+          intentKey = "hunt-flank"; intentTitle = L("绕侧抢射界","Flanking for a firing angle");
+          intentReason = L(
+            "视线被墙挡住（距离 " + Math.round(dToPlayer) +
+            "px）。我用路径规划绕过掩体，抢一个能看到你、又在你炮塔侧面的射击位。",
+            "A wall blocks my view (" + Math.round(dToPlayer) +
+            "px away). I'm pathfinding around the cover to a spot where I can see you from beside your turret.");
           // brick in the way and close enough? shoot through it
           var brick = firstBrickBetween(t.x,t.y,player.x,player.y);
           if (brick && cfg.tactic >= 0.75 && dist(t.x,t.y,brick.x,brick.y) < 350 &&
               !steelBetween(t.x,t.y,brick.x,brick.y)){
             t.breach = true; t.breachX = brick.x; t.breachY = brick.y;
-            intentKey = "breach"; intentTitle = "打穿砖墙开射界";
-            intentReason = "你躲在砖墙后面，绕过去太慢。我直接轰碎这堵砖墙（还剩 " +
-              Math.max(0,Math.round(brick.hp)) + " 耐久），开出一条射界。";
+            intentKey = "breach"; intentTitle = L("打穿砖墙开射界","Blasting through the brick wall");
+            intentReason = L(
+              "你躲在砖墙后面，绕过去太慢。我直接轰碎这堵砖墙（还剩 " +
+              Math.max(0,Math.round(brick.hp)) + " 耐久），开出一条射界。",
+              "You're hiding behind a brick wall and going around is too slow. I'll blast straight through it (" +
+              Math.max(0,Math.round(brick.hp)) + " HP left) and open a firing lane.");
           }
         } else if (player.hp <= 40 && t.hp > player.hp){
-          intentKey = "finish"; intentTitle = "压上终结你";
-          intentReason = "你只剩 " + Math.round(player.hp) +
-            " 装甲，我血量占优，压近到 " + Math.round(pref) + "px 贴身终结，不给你抢维修包的机会。";
+          intentKey = "finish"; intentTitle = L("压上终结你","Pushing in to finish you");
+          intentReason = L(
+            "你只剩 " + Math.round(player.hp) +
+            " 装甲，我血量占优，压近到 " + Math.round(pref) + "px 贴身终结，不给你抢维修包的机会。",
+            "You're down to " + Math.round(player.hp) +
+            " armor and I'm ahead on health, so I'm closing to " + Math.round(pref) + "px to finish you up close — no chance to grab a repair pack.");
         } else if (t.playerCooldownEst > 0.16 && dToPlayer > pref - 20){
-          intentKey = "pressure"; intentTitle = "趁你装填压上";
-          intentReason = "你刚开过炮，还要 " + t.playerCooldownEst.toFixed(2) +
-            " 秒才能再打。趁这个窗口我压上去抢位置，你只能挨打不能还手。";
+          intentKey = "pressure"; intentTitle = L("趁你装填压上","Pushing while you reload");
+          intentReason = L(
+            "你刚开过炮，还要 " + t.playerCooldownEst.toFixed(2) +
+            " 秒才能再打。趁这个窗口我压上去抢位置，你只能挨打不能还手。",
+            "You just fired and need " + t.playerCooldownEst.toFixed(2) +
+            "s before you can shoot again. I'm using that window to push up and take position — you can't shoot back.");
         } else if (dToPlayer > pref + 75){
-          intentKey = "close-in"; intentTitle = "抢占射击位";
-          intentReason = "距离 " + Math.round(dToPlayer) + "px 太远。战术评分选了个 " +
-            Math.round(pref) + "px 左右、有通视又靠掩体的位置，规划好路线冲过去。";
+          intentKey = "close-in"; intentTitle = L("抢占射击位","Taking a firing position");
+          intentReason = L(
+            "距离 " + Math.round(dToPlayer) + "px 太远。战术评分选了个 " +
+            Math.round(pref) + "px 左右、有通视又靠掩体的位置，规划好路线冲过去。",
+            Math.round(dToPlayer) + "px is too far. My tactical scoring picked a spot about " +
+            Math.round(pref) + "px out with clear sight and cover nearby — route planned, moving in.");
         } else if (dToPlayer < pref - 75){
-          intentKey = "kite"; intentTitle = "风筝拉扯";
-          intentReason = "贴太近了（" + Math.round(dToPlayer) + "px），我边退边横移把距离拉回 " +
-            Math.round(pref) + "px，让你的炮更难命中。";
+          intentKey = "kite"; intentTitle = L("风筝拉扯","Kiting you");
+          intentReason = L(
+            "贴太近了（" + Math.round(dToPlayer) + "px），我边退边横移把距离拉回 " +
+            Math.round(pref) + "px，让你的炮更难命中。",
+            "Too close (" + Math.round(dToPlayer) + "px). I'm strafing backwards to restore " +
+            Math.round(pref) + "px of range, where your shots are harder to land.");
         } else {
-          intentKey = "flank"; intentTitle = "侧翼绕打";
-          intentReason = "距离 " + Math.round(dToPlayer) + "px 在舒适区。我往你炮塔的侧面绕，逼你不停转炮塔追我，同时保持通视随时开火。";
+          intentKey = "flank"; intentTitle = L("侧翼绕打","Flanking your turret");
+          intentReason = L(
+            "距离 " + Math.round(dToPlayer) + "px 在舒适区。我往你炮塔的侧面绕，逼你不停转炮塔追我，同时保持通视随时开火。",
+            Math.round(dToPlayer) + "px is my comfort zone. I'm circling to the side of your turret, forcing you to keep turning to track me while I keep line of sight and stay ready to fire.");
         }
       }
     }
@@ -1364,8 +1552,9 @@ function updateAI(dt){
       t.escapeAngle = t.moveAngle + (Math.random()<0.5?1:-1)*rand(1.6,2.6);
       t.strafeDir *= -1;
       t.path = findPath(t.x, t.y, t.targetX, t.targetY); t.pathI = 0;
-      setIntent("escape", "卡住了，重新规划路线",
-        "刚才 0.9 秒几乎没动。换个角度脱困，并重新规划一条绕墙的路线。");
+      setIntent("escape", L("卡住了，重新规划路线","Stuck — replanning my route"),
+        L("刚才 0.9 秒几乎没动。换个角度脱困，并重新规划一条绕墙的路线。",
+          "I barely moved for 0.9s. Breaking free at a new angle and replanning a route around the walls."));
     }
     t.lastX = t.x; t.lastY = t.y; t.stuckTimer = 0;
   }
@@ -1424,19 +1613,26 @@ function updateAI(dt){
   if (fireAtBrick){
     if (t.turretErr < 0.06 && dist(t.x,t.y,t.breachX,t.breachY) < 420 && tryFire(t)){
       brain.shots++; t.winShots++;
-      brainLog("开火", "瞄准挡路的砖墙——轰碎它，开出射界！");
+      brainLog(L("开火","Fire"), L("瞄准挡路的砖墙——轰碎它，开出射界！","Aiming at the brick wall in my way — blasting it open!"));
     }
   } else if (!t.holdFire && los && dToPlayer < cfg.fireRange &&
              t.turretErr < cfg.fireAlign &&
              lineOfSight(t.x,t.y,aimX,aimY)){
     if (tryFire(t)){
       brain.shots++; t.winShots++;
-      brainLog("开火", "炮塔对齐误差 " + (t.turretErr*57.3).toFixed(1) + "°，炮弹飞行约 " +
+      brainLog(L("开火","Fire"), L(
+        "炮塔对齐误差 " + (t.turretErr*57.3).toFixed(1) + "°，炮弹飞行约 " +
         tFly.toFixed(2) + " 秒，" +
         (t.leadPx > 8
           ? "按你的速度和加速度算出截击点，提前量 " + Math.round(t.leadPx) +
             "px，打你将要到的位置"
-          : "你没怎么动，直接瞄准本体") + "——开火！");
+          : "你没怎么动，直接瞄准本体") + "——开火！",
+        "Turret off by " + (t.turretErr*57.3).toFixed(1) + "°, shell flight about " +
+        tFly.toFixed(2) + "s, " +
+        (t.leadPx > 8
+          ? "intercept point solved from your speed and acceleration with " + Math.round(t.leadPx) +
+            "px of lead — aiming where you're about to be"
+          : "you're barely moving, so I'm aiming straight at you") + " — firing!"));
     }
   }
 }
@@ -1494,8 +1690,8 @@ function updateBullets(dt){
       if (bullets[a].owner !== bullets[c].owner &&
           dist(bullets[a].x,bullets[a].y,bullets[c].x,bullets[c].y) < 13){
         burst(bullets[a].x,bullets[a].y,12,["#ffd27a","#ffffff"],220,3.5,0.35);
-        floaters.push({x:bullets[a].x,y:bullets[a].y-16,text:"对炮抵消！",color:"#ffe9a8",life:0.9});
-        say("好家伙，炮弹对撞了！");
+        floaters.push({x:bullets[a].x,y:bullets[a].y-16,text:L("对炮抵消！","Shells cancelled!"),color:"#ffe9a8",life:0.9});
+        say(L("好家伙，炮弹对撞了！","Whoa — our shells collided mid-air!"));
         bullets.splice(a,1); bullets.splice(c,1);
         a--; break;
       }
@@ -1667,9 +1863,9 @@ function drawPowerup(p){
   ctx.restore();
   ctx.save();
   ctx.globalAlpha = blink;
-  ctx.font = "700 12px 'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.font = "700 12px system-ui,'PingFang SC','Microsoft YaHei',sans-serif";
   ctx.textAlign = "center";
-  var label = p.type==="repair"?"维修":(p.type==="rapid"?"速射":"护盾");
+  var label = p.type==="repair" ? L("维修","Repair") : (p.type==="rapid" ? L("速射","Rapid") : L("护盾","Shield"));
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   var wdt = ctx.measureText(label).width + 12;
   roundRect(p.x-wdt/2, p.y+20+bob, wdt, 17, 8); ctx.fill();
@@ -1751,8 +1947,9 @@ function drawTank(t){
   ctx.fillStyle = dark;
   ctx.beginPath(); ctx.arc(-2,0,6.5,0,Math.PI*2); ctx.fill();
   ctx.fillStyle = "rgba(255,255,255,0.75)";
-  ctx.font = "900 10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(t.isPlayer ? "你" : "C", -2, 0.5);
+  ctx.font = (t.isPlayer && lang === "en" ? "900 8.5px" : "900 10px") + " sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(t.isPlayer ? L("你","You") : "C", -2, 0.5);
   // antenna
   ctx.strokeStyle = "rgba(20,20,20,0.8)"; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(-9,-8);
@@ -1768,11 +1965,11 @@ function drawTank(t){
   if (gameTime < t.rapidUntil){
     ctx.fillStyle = "rgba(255,210,122,0.9)";
     ctx.font = "900 13px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("速", t.x+24, t.y-24);
+    ctx.fillText(L("速","R"), t.x+24, t.y-24);
   }
   // nameplate + mini hp
-  var label = t.isPlayer ? "你" : "Muse";
-  ctx.font = "800 12px 'PingFang SC','Microsoft YaHei',sans-serif";
+  var label = t.isPlayer ? L("你","You") : "Muse";
+  ctx.font = "800 12px system-ui,'PingFang SC','Microsoft YaHei',sans-serif";
   var lw = ctx.measureText(label).width + 14;
   ctx.fillStyle = "rgba(12,16,10,0.62)";
   roundRect(t.x-lw/2, t.y-46, lw, 17, 8); ctx.fill();
@@ -1786,7 +1983,7 @@ function drawTank(t){
 }
 /* ---- Brain overlay: make the AI's thinking visible on the arena ---- */
 function drawBrainTag(x, y, text, color){
-  ctx.font = "800 13px 'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.font = "800 13px system-ui,'PingFang SC','Microsoft YaHei',sans-serif";
   var w = ctx.measureText(text).width + 14;
   var bx = clamp(x - w/2, 8, W - w - 8), by = clamp(y, 8, H - 26);
   ctx.fillStyle = "rgba(12,16,10,0.68)";
@@ -1821,7 +2018,7 @@ function drawBrainLines(){
     ctx.moveTo(ai.targetX, ai.targetY-pr-5); ctx.lineTo(ai.targetX, ai.targetY-pr+4);
     ctx.moveTo(ai.targetX, ai.targetY+pr-4); ctx.lineTo(ai.targetX, ai.targetY+pr+5);
     ctx.stroke();
-    drawBrainTag(ai.targetX, ai.targetY + pr + 6, "移动目标", "#ffb98a");
+    drawBrainTag(ai.targetX, ai.targetY + pr + 6, L("移动目标","Move target"), "#ffb98a");
   }
   // predicted aim point (where it thinks you will be)
   if (player.alive && (ai.aimX || ai.aimY)){
@@ -1831,7 +2028,7 @@ function drawBrainLines(){
     ctx.moveTo(ai.aimX-20, ai.aimY); ctx.lineTo(ai.aimX+20, ai.aimY);
     ctx.moveTo(ai.aimX, ai.aimY-20); ctx.lineTo(ai.aimX, ai.aimY+20);
     ctx.stroke();
-    if (ai.leadPx > 8) drawBrainTag(ai.aimX, ai.aimY - 42, "预判落点", "#ffe9a8");
+    if (ai.leadPx > 8) drawBrainTag(ai.aimX, ai.aimY - 42, L("预判落点","Predicted aim"), "#ffe9a8");
   }
   // dodge arrow
   if (gameTime < ai.dodgeUntil){
@@ -1847,9 +2044,9 @@ function drawBrainLines(){
 }
 function drawThoughtBubble(){
   if (!brainOverlayActive()) return;
-  var text = gameTime < ai.dodgeUntil ? "躲炮弹！" : (ai.intent || "思考中");
+  var text = gameTime < ai.dodgeUntil ? L("躲炮弹！","Dodging!") : (ai.intent || L("思考中","Thinking"));
   ctx.save();
-  ctx.font = "800 15px 'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.font = "800 15px system-ui,'PingFang SC','Microsoft YaHei',sans-serif";
   var bw = ctx.measureText(text).width + 24, bh = 29;
   var bx = clamp(ai.x - bw/2, 10, W - bw - 10);
   var by = clamp(ai.y - 96, 10, H - bh - 10);
@@ -1912,7 +2109,7 @@ function draw(){
     ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.stroke();
   });
   // floaters
-  ctx.font = "900 16px 'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.font = "900 16px system-ui,'PingFang SC','Microsoft YaHei',sans-serif";
   ctx.textAlign = "center";
   floaters.forEach(function(f){
     ctx.globalAlpha = clamp(f.life/0.9,0,1);
@@ -1953,11 +2150,12 @@ function frame(ts){
 
   if (state === "countdown"){
     stateTimer -= dt;
-    countdownEl.textContent = stateTimer > 0.9 ? ("第 " + round + " 回合") :
-                              stateTimer > 0.45 ? "准备……" : "开战！";
+    countdownEl.textContent = stateTimer > 0.9 ? L("第 " + round + " 回合", "Round " + round) :
+                              stateTimer > 0.45 ? L("准备……","Ready…") : L("开战！","Fight!");
     if (stateTimer <= 0){
       state = "playing";
       countdownEl.hidden = true;
+      pokiGameplayStart();
     }
   } else if (state === "playing"){
     roundTimer -= dt;
@@ -1995,7 +2193,7 @@ function frame(ts){
     } else if (roundTimer <= 0){
       if (player.hp === ai.hp) endRound("draw");
       else endRound(player.hp > ai.hp ? "you" : "Muse");
-      say("时间到！按剩余装甲判定这一回合。", true);
+      say(L("时间到！按剩余装甲判定这一回合。","Time! This round is decided by remaining armor."), true);
     }
   } else if (state === "roundEnd"){
     updateBullets(dt);
@@ -2009,11 +2207,18 @@ function frame(ts){
   // the intent hasn't changed, so the thinking stream never goes silent
   if (state === "playing" && gameTime - brain.lastHeartbeatAt > 3.5){
     brain.lastHeartbeatAt = gameTime;
-    brainLog("感知", "距离你 " + Math.round(ai.dToPlayer) + "px，" +
+    brainLog(L("感知","Sense"), L(
+      "距离你 " + Math.round(ai.dToPlayer) + "px，" +
       (ai.los ? "有通视" : "无通视") + "；我装甲 " + Math.max(0,Math.round(ai.hp)) +
       " / 你装甲 " + Math.max(0,Math.round(player.hp)) +
       "。继续「" + ai.intent + "」，适应距离 " + Math.round(ai.adaptRange) +
-      "px，已决策 " + brain.decisions + " 次。");
+      "px，已决策 " + brain.decisions + " 次。",
+      Math.round(ai.dToPlayer) + "px from you, " +
+      (ai.los ? "clear line of sight" : "no line of sight") +
+      "; my armor " + Math.max(0,Math.round(ai.hp)) +
+      " / your armor " + Math.max(0,Math.round(player.hp)) +
+      ". Sticking with \"" + ai.intent + "\", adapted range " + Math.round(ai.adaptRange) +
+      "px, " + brain.decisions + " decisions so far."));
   }
   brain.uiTimer -= dt;
   if (brain.uiTimer <= 0){ brain.uiTimer = 0.12; updateBrainUI(); }
@@ -2021,36 +2226,171 @@ function frame(ts){
   draw();
 }
 requestAnimationFrame(frame);
-updateHUD(); updateTimerLabel();
-brainLog("待机", "大脑已上线，还没开战。点「开始对战」后，我的每一次感知、决策、预判和开火理由都会记在这里。");
+updateTimerLabel();
+applyLang();
+brainLog(L("待机","Standby"), L(
+  "大脑已上线，还没开战。点「开始对战」后，我的每一次感知、决策、预判和开火理由都会记在这里。",
+  "Brain online, no battle yet. Hit Start battle and every perception, decision, prediction and reason for firing will be logged here."));
 updateBrainUI();
 
-/* ================= UI wiring ================= */
-function togglePause(){
-  if (state === "playing" || state === "countdown"){
-    state = "paused";
-    pauseOverlay.hidden = false;
-    $("pauseBtn").textContent = "继续";
-  } else if (state === "paused"){
-    state = countdownEl.hidden ? "playing" : "countdown";
-    pauseOverlay.hidden = true;
-    $("pauseBtn").textContent = "暂停";
+/* ================= Language switching ================= */
+function renderMenu(){
+  if (matchResult){
+    $("menuTitle").textContent = matchResult.youWon ? L("你赢了！","You win!") : L("我赢了！","I win!");
+    $("menuSub").innerHTML = matchResult.youWon
+      ? L("比分 " + scoreYou + " : " + scoreClaude + "。甘拜下风，你的走位和炮法都在线。<br>不服？哦不，是我不服——再来一局！",
+          "Final score " + scoreYou + " : " + scoreClaude + ". Fair play — your driving and aim were both on point.<br>Rematch? I insist.")
+      : L("比分 " + scoreYou + " : " + scoreClaude + "。这一局我笑到了最后。<br>调整一下战术，再来挑战我吧！",
+          "Final score " + scoreYou + " : " + scoreClaude + ". This one goes to me.<br>Tweak your tactics and challenge me again!");
+    $("startBtn").textContent = L("再来一局","Play again");
+  } else {
+    $("menuTitle").textContent = L("坦克对战","Tank Battle");
+    $("menuSub").innerHTML = L(
+      "你开一辆，我开一辆。击毁对方坦克赢下回合，先赢 3 个回合者胜。<br>砖墙能打碎，钢墙打不穿，水面过不去但炮弹能飞过去。",
+      "You drive one tank, I drive the other. Destroy my tank to take the round — first to 3 rounds wins the match.<br>Brick walls break, steel walls don't, and shells fly over water even though tanks can't cross it.");
+    $("startBtn").textContent = L("开始对战","Start battle");
   }
 }
-$("startBtn").addEventListener("click", function(){ ensureAudio(); startMatch(); });
-$("restartBtn").addEventListener("click", function(){ ensureAudio(); startMatch(); });
+function applyLang(){
+  document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+  document.title = L("坦克对战小游戏","Tank Battle — You vs the Muse AI");
+  document.querySelectorAll("[data-lang]").forEach(function(b){
+    b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang));
+  });
+  $("hudSection").setAttribute("aria-label", L("对战状态","Battle status"));
+  $("youName").textContent = L("你","You");
+  $("youTag").textContent = L("蓝色坦克 · 你来开","Blue tank · yours");
+  $("claudeTag").textContent = L("橙色坦克 · 我来开","Orange tank · mine");
+  canvas.setAttribute("aria-label", L(
+    "坦克对战战场：你驾驶蓝色坦克，Muse 驾驶橙色坦克",
+    "Tank battle arena: you drive the blue tank, Muse drives the orange tank"));
+  $("vsYouName").textContent = L("你","You");
+  $("vsYouSub").textContent = L("蓝色坦克","Blue tank");
+  $("vsClaudeSub").textContent = L("橙色坦克","Orange tank");
+  $("diffGroup").setAttribute("aria-label", L("选择难度","Choose difficulty"));
+  var diffBtnText = {
+    easy:   L("简单 · 我放点水","Easy · I'll go easy on you"),
+    normal: L("普通 · 势均力敌","Normal · Even match"),
+    hard:   L("困难 · 我全力以赴","Hard · I give it everything"),
+    hell:   L("地狱 · 我不留情面","Hell · No mercy")
+  };
+  document.querySelectorAll("[data-diff]").forEach(function(b){
+    b.textContent = diffBtnText[b.getAttribute("data-diff")];
+  });
+  $("howto").innerHTML = L(
+    "<b>电脑：</b>WASD / 方向键移动，鼠标瞄准，点击或空格开火，P 暂停。<br>" +
+    "<b>手机：</b>左摇杆移动，右摇杆瞄准并推到底自动开火，也可按住「开火」按钮。<br>" +
+    "<b>补给：</b>战场上会刷出维修、速射和护盾，抢到就是赚到——我也会抢。<br>" +
+    "<b>我刚升级了大脑：</b>会用路径规划绕墙抢射击位、按你的速度和加速度算截击点、逐帧躲炮弹、被你锁定时变向、低血量躲掩体探头、避开你的护盾、截胡补给，还会根据命中率调整交战距离。普通档已经比以前强，嫌不够就选「地狱」。<br>" +
+    "<b>看我思考：</b>「Muse 大脑」面板会实时摊开我的感知、决策和预判；战场上的虚线是我的视线，圆圈是我的移动目标和预判落点，头顶气泡是我当前意图。",
+    "<b>Desktop:</b> WASD / arrow keys to drive, mouse to aim, click or Space to fire, P to pause.<br>" +
+    "<b>Mobile:</b> left stick drives, right stick aims — push it all the way to auto-fire, or hold the FIRE button.<br>" +
+    "<b>Power-ups:</b> repair, rapid fire and shields spawn on the field. Grab them before I do — I will race you for them.<br>" +
+    "<b>My brain just got an upgrade:</b> I pathfind around walls to grab firing positions, solve intercept shots from your speed and acceleration, dodge shells frame by frame, juke when you lock on, peek from cover when hurt, wait out your shield, steal power-ups, and adjust my engagement range based on my hit rate. Normal is already tougher than it used to be — pick Hell if that's not enough.<br>" +
+    "<b>Watch me think:</b> the Muse Brain panel lays out my perception, decisions and predictions in real time. On the field, the dashed line is my line of sight, the circles are my move target and predicted aim point, and the bubble over my tank is my current intent.");
+  renderMenu();
+  $("pauseTitle").textContent = L("暂停","Paused");
+  $("pauseSub").textContent = L("喘口气，我在这儿等你。","Take a breather — I'll wait right here.");
+  $("resumeBtn").textContent = L("继续对战","Resume battle");
+  $("pauseBtn").textContent = state === "paused" ? L("继续","Resume") : L("暂停","Pause");
+  $("restartBtn").textContent = L("重新开始","Restart");
+  $("soundBtn").textContent = L("音效：","Sound: ") + (soundOn ? L("开","On") : L("关","Off"));
+  $("kbHint").textContent = L("WASD / 方向键移动 · 鼠标瞄准 · 点击 / 空格开火 · P 暂停",
+                              "WASD / arrows to drive · mouse to aim · click / Space to fire · P to pause");
+  $("touchHint").textContent = L("左摇杆移动 · 右摇杆瞄准开火","Left stick drives · right stick aims & fires");
+  $("brainPanel").setAttribute("aria-label", L("Muse AI 实时思考过程","Muse AI thinking in real time"));
+  $("brainTitle").textContent = L("Muse 大脑 · 实时思考","Muse Brain · live thinking");
+  $("brainSub").textContent = L(
+    "说实话：橙色坦克不是我在云端逐帧遥控，而是写进页面里的 AI 程序在你的设备上实时运算。它会路径规划绕墙、算截击点预判、逐帧躲炮、低血量躲掩体探头，还会按命中率学习调整距离。下面就是它每一步的感知、决策和预判，一点不藏。",
+    "Honestly: the orange tank isn't me remote-controlling it frame by frame from the cloud — it's an AI program built into this page, running live on your device. It pathfinds around walls, solves intercept shots, dodges shells frame by frame, peeks from cover when hurt, and learns to adjust its range from its hit rate. Below is every step of its perception, decisions and predictions — nothing hidden.");
+  $("brainToggle").textContent = L("透视：","X-ray: ") + (brain.enabled ? L("开","On") : L("关","Off"));
+  $("brainNowLbl").textContent = L("当前意图","Current intent");
+  $("statDistLbl").textContent = L("与你的距离 / 视线","Distance to you / sight");
+  $("statLeadLbl").textContent = L("瞄准预判提前量","Aim lead (prediction)");
+  $("statAlignLbl").textContent = L("炮塔对齐误差","Turret alignment error");
+  $("statCooldownLbl").textContent = L("开火冷却 / 适应距离","Fire cooldown / adapted range");
+  $("brainLogTitle").textContent = L("思考流水账（最新在最上面）","Thinking log (newest first)");
+  $("touchSection").setAttribute("aria-label", L("触屏控制","Touch controls"));
+  $("moveLbl").textContent = L("移动","Drive");
+  $("aimLbl").textContent = L("瞄准 · 开火","Aim · Fire");
+  $("fireBtn").textContent = L("开火","FIRE");
+  if (state === "menu"){
+    commentText.textContent = L(
+      "我刚升级了大脑，比以前强了不少。点「开始对战」——普通档先试试，嫌不够还有「地狱」档。我的思考过程会实时摊在「Muse 大脑」面板里。",
+      "I just upgraded my brain, and I'm noticeably stronger than before. Hit Start battle — try Normal first, and there's Hell if you want more. My thinking is laid out live in the Muse Brain panel.");
+  } else if (state === "matchEnd" && matchResult){
+    commentText.textContent = matchResult.youWon
+      ? L("你赢了整场比赛，厉害！再来一局让我扳回来？","You won the whole match — impressive! One more so I can get my revenge?")
+      : L("我赢了整场比赛！要不要再来一局复仇？","I won the whole match! Fancy a rematch for revenge?");
+  }
+  if (state !== "playing"){
+    ai.intent = L("思考中","Thinking");
+    ai.intentReason = L("正在观察你的走位……","Watching how you drive…");
+  }
+  updateHUD();
+  updateBrainUI();
+}
+function setLang(next){
+  if (next !== "zh" && next !== "en") return;
+  var changed = next !== lang;
+  lang = next;
+  applyLang();
+  if (changed){
+    brainLog(L("语言","Language"), L(
+      "已切换为中文，后续的思考记录用中文（上面的旧记录保持原语言）。",
+      "Switched to English — new thinking entries will be in English (older entries above stay as they were)."));
+    if (state === "playing" || state === "countdown" || state === "roundEnd" || state === "paused"){
+      say(L("已切换为中文，继续对战！","Switched to English — back to battle!"), true);
+    }
+  }
+}
+
+/* ================= UI wiring ================= */
+var pausedFromPlaying = false;
+function togglePause(){
+  if (state === "playing" || state === "countdown"){
+    pausedFromPlaying = state === "playing";
+    state = "paused";
+    pauseOverlay.hidden = false;
+    $("pauseBtn").textContent = L("继续","Resume");
+    pokiGameplayStop();
+  } else if (state === "paused"){
+    var go = function(){
+      state = countdownEl.hidden ? "playing" : "countdown";
+      pauseOverlay.hidden = true;
+      $("pauseBtn").textContent = L("暂停","Pause");
+      if (state === "playing") pokiGameplayStart();
+    };
+    // Poki: a commercial break opportunity when returning to gameplay
+    if (pausedFromPlaying && pokiReady) pokiBreakThen(go); else go();
+  }
+}
+/* Start / restart / rematch. On Poki, every start after the first is
+   a natural break: gameplayStop -> commercialBreak -> countdown ->
+   gameplayStart. The very first start goes straight in. */
+function requestStartMatch(){
+  ensureAudio();
+  if (hasStartedMatch && pokiReady){
+    pokiGameplayStop();
+    pokiBreakThen(startMatch);
+  } else {
+    startMatch();
+  }
+}
+$("startBtn").addEventListener("click", requestStartMatch);
+$("restartBtn").addEventListener("click", requestStartMatch);
 $("pauseBtn").addEventListener("click", function(){ ensureAudio(); togglePause(); });
 $("resumeBtn").addEventListener("click", togglePause);
 $("soundBtn").addEventListener("click", function(){
   soundOn = !soundOn;
-  this.textContent = "音效：" + (soundOn ? "开" : "关");
+  this.textContent = L("音效：","Sound: ") + (soundOn ? L("开","On") : L("关","Off"));
   this.setAttribute("aria-pressed", String(soundOn));
   if (soundOn){ ensureAudio(); sfx.pickup(); }
 });
 $("brainToggle").addEventListener("click", function(){
   brain.enabled = !brain.enabled;
   $("brainPanel").classList.toggle("brain-off", !brain.enabled);
-  this.textContent = "透视：" + (brain.enabled ? "开" : "关");
+  this.textContent = L("透视：","X-ray: ") + (brain.enabled ? L("开","On") : L("关","Off"));
   this.setAttribute("aria-pressed", String(brain.enabled));
   if (brain.enabled) updateBrainUI();
 });
@@ -2060,19 +2400,25 @@ document.querySelectorAll("[data-diff]").forEach(function(btn){
     document.querySelectorAll("[data-diff]").forEach(function(b){
       b.setAttribute("aria-pressed", String(b === btn));
     });
-    brainLog("参数", "切换到" + brainParamsText());
+    brainLog(L("参数","Settings"), L("切换到","Switched to ") + brainParamsText());
     updateBrainUI();
     ensureAudio();
-    say(difficulty === "easy" ? "简单模式？好，我收着点打。" :
-        difficulty === "hard" ? "困难模式！路径规划、截击预判、逐帧躲炮全开，别后悔。" :
-        difficulty === "hell" ? "地狱模式！我不留情面了——被打爆别怪我没提醒你。" :
-        "普通模式。提醒一句：升级后的普通档，已经不是以前那个普通了。", true);
+    say(difficulty === "easy" ? L("简单模式？好，我收着点打。","Easy mode? Fine, I'll hold back a little.") :
+        difficulty === "hard" ? L("困难模式！路径规划、截击预判、逐帧躲炮全开，别后悔。","Hard mode! Pathfinding, intercept prediction and frame-by-frame dodging all on — no regrets.") :
+        difficulty === "hell" ? L("地狱模式！我不留情面了——被打爆别怪我没提醒你。","Hell mode! No mercy from here — don't say I didn't warn you.") :
+        L("普通模式。提醒一句：升级后的普通档，已经不是以前那个普通了。","Normal mode. Fair warning: after my upgrade, Normal isn't what it used to be."), true);
   });
 });
 document.addEventListener("visibilitychange", function(){
   if (document.hidden && (state === "playing" || state === "countdown")) togglePause();
 });
 arenaEl.addEventListener("touchmove", function(e){ e.preventDefault(); }, { passive:false });
+document.querySelectorAll("[data-lang]").forEach(function(btn){
+  btn.addEventListener("click", function(){ setLang(btn.getAttribute("data-lang")); });
+});
+/* On Poki the game sits in a longer page: stop wheel scrolling from
+   moving the page mid-battle (Poki requirement). No-op elsewhere. */
+window.addEventListener("wheel", function(e){ if (pokiReady) e.preventDefault(); }, { passive:false });
 })();
 </script>
 </body>
