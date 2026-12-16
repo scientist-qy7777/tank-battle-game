@@ -1,0 +1,2079 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>坦克对战小游戏</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#dfe3d8;
+    --panel:#f2f3ec;
+    --panel-2:#e6e9dc;
+    --ink:#22271d;
+    --muted:#5d6653;
+    --line:#c3c9b4;
+    --player:#1777b8;
+    --player-soft:#d7ecf8;
+    --ai:#e05a26;
+    --ai-soft:#fbe3d6;
+    --accent:#3d5a2e;
+    --accent-ink:#ffffff;
+    --shadow:0 18px 45px rgba(45,55,35,.22);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#141812;
+      --panel:#20261c;
+      --panel-2:#293021;
+      --ink:#eef1e4;
+      --muted:#a9b39a;
+      --line:#3a4430;
+      --player:#3fa9e0;
+      --player-soft:#17384c;
+      --ai:#ff7a3d;
+      --ai-soft:#4c2a18;
+      --accent:#7fae57;
+      --accent-ink:#10150c;
+      --shadow:0 18px 45px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(127,174,87,.20), transparent 60%),
+      radial-gradient(800px 480px at 95% 0%, rgba(224,90,38,.13), transparent 55%),
+      var(--bg);
+    color:var(--ink);
+    min-height:100dvh;
+    padding:14px 14px max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  button{font:inherit;cursor:pointer;min-height:40px}
+  button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--player);outline-offset:2px}
+  .wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column}
+  .hud{order:0}.arena{order:1}.commentary{order:2}.toolbar{order:3}.touch{order:4}.brain{order:5}
+  @media (min-width:821px){
+    .wrap{width:min(980px,100%,max(600px,calc((100dvh - 215px)*1.5)))}
+  }
+
+  /* ---------- HUD ---------- */
+  .hud{
+    display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch;
+    margin-bottom:10px;
+  }
+  .fighter{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:9px 12px 10px;min-width:0;
+  }
+  .fighter .who{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;line-height:1.2}
+  .fighter .who .tag{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+  .dot{width:13px;height:13px;border-radius:4px;flex:none;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+  .fighter.you .dot{background:var(--player)}
+  .fighter.Muse .dot{background:var(--ai)}
+  .fighter.Muse{text-align:right}
+  .fighter.Muse .who{flex-direction:row-reverse}
+  .hpbar{height:12px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);overflow:hidden;margin-top:7px}
+  .hpfill{height:100%;width:100%;border-radius:99px;transform-origin:left center;transition:transform .18s ease}
+  .fighter.you .hpfill{background:linear-gradient(90deg,#0f5f94,#35a6e8)}
+  .fighter.Muse .hpfill{background:linear-gradient(90deg,#c24414,#ff8a4d);transform-origin:right center}
+  .hpnum{font-size:12px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+  .scorebox{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:7px 16px;text-align:center;display:flex;flex-direction:column;justify-content:center;min-width:118px;
+  }
+  .score{font-size:28px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  .score .sep{color:var(--muted);font-weight:500;margin:0 3px}
+  .roundline{font-size:12px;color:var(--muted);margin-top:4px;white-space:nowrap}
+  .pips{font-size:11px;letter-spacing:3px;margin-top:2px}
+  .pips .on-you{color:var(--player)} .pips .on-Muse{color:var(--ai)} .pips .off{color:var(--line)}
+
+  /* ---------- Arena ---------- */
+  .arena{
+    position:relative;border-radius:16px;overflow:hidden;
+    box-shadow:var(--shadow);border:1px solid rgba(0,0,0,.35);
+    background:#2c3324;touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  canvas{display:block;width:100%;height:auto;aspect-ratio:3/2}
+  .overlay{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:16px;background:rgba(16,20,12,.55);backdrop-filter:blur(3px);z-index:5;
+  }
+  .overlay[hidden]{display:none}
+  .card{
+    background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;
+    padding:22px 24px;max-width:520px;width:100%;text-align:center;
+    box-shadow:0 24px 60px rgba(0,0,0,.4);max-height:100%;overflow:auto;
+  }
+  .card h1{margin:0 0 4px;font-size:clamp(26px,5vw,38px);letter-spacing:.06em}
+  .card .sub{color:var(--muted);font-size:14px;margin:0 0 16px;line-height:1.55}
+  .vs{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 16px}
+  .vs .side{flex:1;border-radius:14px;padding:12px 8px;font-weight:800;font-size:17px}
+  .vs .side small{display:block;font-weight:600;font-size:12px;color:var(--muted);margin-top:3px}
+  .vs .side.you{background:var(--player-soft);color:var(--player)}
+  .vs .side.Muse{background:var(--ai-soft);color:var(--ai)}
+  .vs .mid{font-weight:900;color:var(--muted);font-style:italic}
+  .diff{display:flex;gap:8px;justify-content:center;margin:0 0 16px;flex-wrap:wrap}
+  .diff button{
+    border:1.5px solid var(--line);background:var(--panel-2);color:var(--ink);
+    border-radius:99px;padding:8px 18px;font-weight:700;font-size:14px;
+  }
+  .diff button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .bigbtn{
+    background:var(--accent);color:var(--accent-ink);border:none;border-radius:14px;
+    font-size:19px;font-weight:900;letter-spacing:.08em;padding:13px 44px;width:100%;
+    box-shadow:0 8px 22px rgba(61,90,46,.4);
+  }
+  .bigbtn:active{transform:translateY(1px)}
+  .howto{font-size:13px;color:var(--muted);line-height:1.75;margin:14px 0 0;text-align:left}
+  .howto b{color:var(--ink)}
+  .countdown{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:4;
+    pointer-events:none;font-size:clamp(54px,12vw,110px);font-weight:900;color:#fff;
+    text-shadow:0 6px 30px rgba(0,0,0,.65);letter-spacing:.05em;text-align:center;padding:0 12px;
+  }
+  .countdown[hidden]{display:none}
+
+  /* ---------- Commentary + controls ---------- */
+  .commentary{
+    display:flex;align-items:center;gap:10px;margin-top:10px;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:9px 14px;
+    min-height:46px;font-size:15px;
+  }
+  .commentary .avatar{
+    flex:none;width:30px;height:30px;border-radius:9px;background:var(--ai);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;
+    box-shadow:inset 0 -4px 0 rgba(0,0,0,.22);
+  }
+  .commentary .name{font-weight:800;color:var(--ai);flex:none}
+  .commentary .text{line-height:1.4}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .toolbar button{
+    border:1.5px solid var(--line);background:var(--panel);color:var(--ink);
+    border-radius:11px;padding:8px 16px;font-weight:700;font-size:14px;
+  }
+  .toolbar button:active{background:var(--panel-2)}
+  .hint{margin-left:auto;font-size:12.5px;color:var(--muted);line-height:1.5;text-align:right}
+  .hint .touch-hint{display:none}
+  @media (pointer:coarse){ .hint .kb-hint{display:none} .hint .touch-hint{display:inline} }
+
+  /* ---------- Muse brain (live AI thinking) ---------- */
+  .brain{
+    margin-top:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:12px 14px;min-width:0;
+  }
+  .brain-head{display:flex;gap:10px;align-items:flex-start}
+  .brain-dot{width:11px;height:11px;border-radius:50%;background:var(--muted);margin-top:5px;flex:none}
+  .brain.live .brain-dot{background:var(--ai);animation:brainPulse 1s ease-in-out infinite}
+  @keyframes brainPulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(224,90,38,.45)}
+    50%{box-shadow:0 0 0 7px rgba(224,90,38,0)}
+  }
+  @media (prefers-reduced-motion:reduce){ .brain.live .brain-dot{animation:none} }
+  .brain-title{font-weight:900;font-size:16px;line-height:1.25}
+  .brain-sub{color:var(--muted);font-size:12.5px;line-height:1.55;margin-top:2px}
+  #brainToggle{
+    margin-left:auto;flex:none;border:1.5px solid var(--line);background:var(--panel-2);
+    color:var(--ink);border-radius:99px;padding:6px 14px;font-weight:700;font-size:13px;min-height:36px;
+  }
+  .brain.brain-off .brain-body{display:none}
+  .brain-body{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:12px;margin-top:11px;min-height:0}
+  .brain-now{background:var(--ai-soft);border-radius:11px;padding:11px 12px;min-width:0}
+  .brain-now .lbl{font-size:11.5px;font-weight:800;color:var(--ai)}
+  #brainIntent{font-size:23px;font-weight:900;margin:2px 0 4px;line-height:1.2}
+  #brainReason{font-size:13.5px;line-height:1.6}
+  .brain-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .brain-stats .stat{
+    background:var(--panel);border:1px solid var(--line);border-radius:9px;
+    padding:7px 9px;font-size:12px;color:var(--muted);line-height:1.45;min-width:0;
+  }
+  .brain-stats .stat b{display:block;color:var(--ink);font-size:13.5px;word-break:break-word}
+  .brain-params{font-size:12px;color:var(--muted);margin-top:9px;line-height:1.55}
+  .brain-log-wrap{
+    background:#161b11;border:1px solid #2c3620;border-radius:11px;padding:10px 12px;
+    color:#d8e6c3;min-width:0;display:flex;flex-direction:column;min-height:0;
+  }
+  .brain-log-title{font-size:12px;font-weight:800;color:#ffb98a;margin-bottom:6px}
+  #brainLog{
+    list-style:none;margin:0;padding:0;overflow-y:auto;max-height:212px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12px;line-height:1.65;
+  }
+  #brainLog li{padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.09);word-break:break-word}
+  #brainLog .bt{color:#8fa876;margin-right:7px}
+  #brainLog .btag{
+    display:inline-block;background:rgba(255,122,61,.22);color:#ffb98a;
+    border-radius:5px;padding:0 6px;margin-right:7px;font-weight:700;
+  }
+  @media (min-width:1100px){
+    .wrap{
+      max-width:1320px;width:min(1320px,100%);display:grid;
+      grid-template-columns:minmax(0,1fr) 356px;column-gap:14px;align-items:start;
+    }
+    .hud{grid-column:1/-1}
+    .arena{grid-column:1;grid-row:2}
+    .commentary{grid-column:1;grid-row:3}
+    .toolbar{grid-column:1;grid-row:4}
+    .touch{grid-column:1;grid-row:5}
+    .brain{grid-column:2;grid-row:2/6;margin-top:0;align-self:stretch;display:flex;flex-direction:column}
+    .brain-body{grid-template-columns:minmax(0,1fr);flex:1}
+    .brain-log-wrap{min-height:170px}
+    #brainLog{max-height:none;flex:1}
+  }
+  @media (max-width:680px){
+    .brain-body{grid-template-columns:minmax(0,1fr)}
+    #brainLog{max-height:176px}
+    #brainIntent{font-size:20px}
+  }
+
+  /* ---------- Touch joysticks ---------- */
+  .touch{display:none}
+  @media (pointer:coarse), (max-width:640px){
+    .touch{
+      display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
+      margin-top:12px;padding:0 4px calc(6px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    }
+  }
+  .stick-zone{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .stick-zone .lbl{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.1em}
+  .stick{
+    width:132px;height:132px;border-radius:50%;position:relative;flex:none;
+    background:var(--panel);border:1.5px solid var(--line);touch-action:none;
+    box-shadow:inset 0 0 0 10px var(--panel-2);
+  }
+  .stick::before,.stick::after{content:"";position:absolute;background:var(--line);opacity:.7}
+  .stick::before{left:50%;top:12px;bottom:12px;width:1.5px;transform:translateX(-50%)}
+  .stick::after{top:50%;left:12px;right:12px;height:1.5px;transform:translateY(-50%)}
+  .knob{
+    position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;
+    transform:translate(-50%,-50%);pointer-events:none;z-index:1;
+    box-shadow:0 5px 14px rgba(0,0,0,.3), inset 0 -6px 0 rgba(0,0,0,.22);
+  }
+  #stickMove .knob{background:var(--player)}
+  #stickAim .knob{background:var(--ai)}
+  .right-cluster{display:flex;align-items:flex-end;gap:12px}
+  .firebtn{
+    width:76px;height:76px;border-radius:50%;border:none;flex:none;
+    background:radial-gradient(circle at 35% 30%,#ff9a5c,#d94f16);
+    color:#fff;font-weight:900;font-size:17px;letter-spacing:.06em;
+    box-shadow:0 8px 20px rgba(217,79,22,.45), inset 0 -6px 0 rgba(0,0,0,.25);
+    touch-action:none;margin-bottom:26px;
+  }
+  .firebtn:active{transform:scale(.94)}
+  @media (max-width:820px){
+    /* The arena is short on phones, so menus become full-screen sheets
+       instead of being clipped inside it. */
+    .overlay{
+      position:fixed;inset:0;z-index:60;
+      padding:18px 14px calc(18px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    }
+    .card{max-height:calc(100dvh - 48px)}
+  }
+  @media (max-width:480px){
+    body{padding:10px 10px max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))}
+    .scorebox{min-width:96px;padding:7px 10px}
+    .score{font-size:23px}
+    .fighter .who{font-size:15px}
+    .fighter .who .tag{display:none}
+    .hint{display:none}
+    .card{padding:18px 16px}
+    .card .sub{margin-bottom:12px}
+    .vs{margin-bottom:12px}
+    .diff{gap:6px;margin-bottom:12px}
+    .diff button{padding:8px 12px;font-size:13px}
+    .howto{margin-top:11px}
+    .stick{width:118px;height:118px}
+    .firebtn{width:68px;height:68px;margin-bottom:24px}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <!-- HUD -->
+  <section class="hud" aria-label="对战状态">
+    <div class="fighter you">
+      <div class="who"><span class="dot"></span>你<span class="tag">蓝色坦克 · 你来开</span></div>
+      <div class="hpbar"><div class="hpfill" id="hpYou"></div></div>
+      <div class="hpnum" id="hpYouNum">装甲 100</div>
+    </div>
+    <div class="scorebox">
+      <div class="score"><span id="scoreYou">0</span><span class="sep">:</span><span id="scoreClaude">0</span></div>
+      <div class="roundline"><span id="roundLabel">第 1 回合</span> · <span id="timer">1:30</span></div>
+      <div class="pips" id="pips" aria-hidden="true"></div>
+    </div>
+    <div class="fighter Muse">
+      <div class="who"><span class="dot"></span>Muse<span class="tag">橙色坦克 · 我来开</span></div>
+      <div class="hpbar"><div class="hpfill" id="hpClaude"></div></div>
+      <div class="hpnum" id="hpClaudeNum">装甲 100</div>
+    </div>
+  </section>
+
+  <!-- Arena -->
+  <section class="arena" id="arena">
+    <canvas id="game" width="960" height="640" aria-label="坦克对战战场：你驾驶蓝色坦克，Muse 驾驶橙色坦克"></canvas>
+    <div class="countdown" id="countdown" hidden></div>
+
+    <div class="overlay" id="menuOverlay">
+      <div class="card">
+        <h1 id="menuTitle">坦克对战</h1>
+        <p class="sub" id="menuSub">你开一辆，我开一辆。击毁对方坦克赢下回合，先赢 3 个回合者胜。<br>砖墙能打碎，钢墙打不穿，水面过不去但炮弹能飞过去。</p>
+        <div class="vs">
+          <div class="side you">你<small>蓝色坦克</small></div>
+          <div class="mid">VS</div>
+          <div class="side Muse">Muse<small>橙色坦克</small></div>
+        </div>
+        <div class="diff" role="group" aria-label="选择难度">
+          <button type="button" data-diff="easy" aria-pressed="false">简单 · 我放点水</button>
+          <button type="button" data-diff="normal" aria-pressed="true">普通 · 势均力敌</button>
+          <button type="button" data-diff="hard" aria-pressed="false">困难 · 我全力以赴</button>
+          <button type="button" data-diff="hell" aria-pressed="false">地狱 · 我不留情面</button>
+        </div>
+        <button type="button" class="bigbtn" id="startBtn">开始对战</button>
+        <p class="howto">
+          <b>电脑：</b>WASD / 方向键移动，鼠标瞄准，点击或空格开火，P 暂停。<br>
+          <b>手机：</b>左摇杆移动，右摇杆瞄准并推到底自动开火，也可按住「开火」按钮。<br>
+          <b>补给：</b>战场上会刷出维修、速射和护盾，抢到就是赚到——我也会抢。<br>
+          <b>我刚升级了大脑：</b>会用路径规划绕墙抢射击位、按你的速度和加速度算截击点、逐帧躲炮弹、被你锁定时变向、低血量躲掩体探头、避开你的护盾、截胡补给，还会根据命中率调整交战距离。普通档已经比以前强，嫌不够就选「地狱」。<br>
+          <b>看我思考：</b>「Muse 大脑」面板会实时摊开我的感知、决策和预判；战场上的虚线是我的视线，圆圈是我的移动目标和预判落点，头顶气泡是我当前意图。
+        </p>
+      </div>
+    </div>
+
+    <div class="overlay" id="pauseOverlay" hidden>
+      <div class="card" style="max-width:340px">
+        <h1 style="font-size:30px">暂停</h1>
+        <p class="sub">喘口气，我在这儿等你。</p>
+        <button type="button" class="bigbtn" id="resumeBtn">继续对战</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Muse commentary -->
+  <section class="commentary" aria-live="polite">
+    <div class="avatar" aria-hidden="true">C</div>
+    <span class="name">Muse</span>
+    <span class="text" id="commentText">我刚升级了大脑，比以前强了不少。点「开始对战」——普通档先试试，嫌不够还有「地狱」档。我的思考过程会实时摊在「Muse 大脑」面板里。</span>
+  </section>
+
+  <!-- Muse brain: live AI thinking process -->
+  <section class="brain" id="brainPanel" aria-label="Muse AI 实时思考过程">
+    <div class="brain-head">
+      <span class="brain-dot" aria-hidden="true"></span>
+      <div>
+        <div class="brain-title">Muse 大脑 · 实时思考</div>
+        <div class="brain-sub">说实话：橙色坦克不是我在云端逐帧遥控，而是写进页面里的 AI 程序在你的设备上实时运算。它会路径规划绕墙、算截击点预判、逐帧躲炮、低血量躲掩体探头，还会按命中率学习调整距离。下面就是它每一步的感知、决策和预判，一点不藏。</div>
+      </div>
+      <button type="button" id="brainToggle" aria-pressed="true">透视：开</button>
+    </div>
+    <div class="brain-body">
+      <div class="brain-now">
+        <div class="lbl">当前意图</div>
+        <div id="brainIntent">待机中</div>
+        <div id="brainReason">还没开战。点「开始对战」后，我会不断感知距离、视线和来袭炮弹，再决定走位、抢补给还是开火。</div>
+        <div class="brain-stats">
+          <div class="stat">与你的距离 / 视线<b id="bDist">—</b></div>
+          <div class="stat">瞄准预判提前量<b id="bLead">—</b></div>
+          <div class="stat">炮塔对齐误差<b id="bAlign">—</b></div>
+          <div class="stat">开火冷却 / 适应距离<b id="bCooldown">—</b></div>
+        </div>
+        <div class="brain-params" id="bParams"></div>
+      </div>
+      <div class="brain-log-wrap">
+        <div class="brain-log-title">思考流水账（最新在最上面）</div>
+        <ol id="brainLog" aria-live="off"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- Toolbar -->
+  <section class="toolbar">
+    <button type="button" id="pauseBtn">暂停</button>
+    <button type="button" id="restartBtn">重新开始</button>
+    <button type="button" id="soundBtn" aria-pressed="true">音效：开</button>
+    <span class="hint">
+      <span class="kb-hint">WASD / 方向键移动 · 鼠标瞄准 · 点击 / 空格开火 · P 暂停</span>
+      <span class="touch-hint">左摇杆移动 · 右摇杆瞄准开火</span>
+    </span>
+  </section>
+
+  <!-- Touch controls -->
+  <section class="touch" aria-label="触屏控制">
+    <div class="stick-zone">
+      <div class="stick" id="stickMove"><div class="knob"></div></div>
+      <span class="lbl">移动</span>
+    </div>
+    <div class="right-cluster">
+      <button type="button" class="firebtn" id="fireBtn">开火</button>
+      <div class="stick-zone">
+        <div class="stick" id="stickAim"><div class="knob"></div></div>
+        <span class="lbl">瞄准 · 开火</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+"use strict";
+/* ================= Constants ================= */
+var W = 960, H = 640, CELL = 40;
+var WIN_SCORE = 3, ROUND_TIME = 90, MAX_HP = 100, BULLET_DMG = 20;
+var DIFFS = {
+  easy:   { label:"简单", aiSpeed:138, aiCooldown:0.85, aimErr:0.140, predict:0.35, turretTurn:2.5, dodge:0.35, react:0.26, bulletSpeed:540, fireRange:520, fireAlign:0.090, tactic:0.30, dash:1.15, jukeInterval:1.70 },
+  normal: { label:"普通", aiSpeed:164, aiCooldown:0.58, aimErr:0.060, predict:0.80, turretTurn:3.4, dodge:0.75, react:0.14, bulletSpeed:555, fireRange:610, fireAlign:0.065, tactic:0.75, dash:1.32, jukeInterval:1.00 },
+  hard:   { label:"困难", aiSpeed:180, aiCooldown:0.46, aimErr:0.028, predict:1.00, turretTurn:4.4, dodge:1.00, react:0.09, bulletSpeed:575, fireRange:670, fireAlign:0.050, tactic:1.00, dash:1.45, jukeInterval:0.65 },
+  hell:   { label:"地狱", aiSpeed:190, aiCooldown:0.39, aimErr:0.012, predict:1.05, turretTurn:5.2, dodge:1.15, react:0.06, bulletSpeed:595, fireRange:730, fireAlign:0.040, tactic:1.00, dash:1.55, jukeInterval:0.48 }
+};
+var difficulty = "normal";
+
+/* ================= DOM ================= */
+function $(id){ return document.getElementById(id); }
+var canvas = $("game"), ctx = canvas.getContext("2d");
+var arenaEl = $("arena"), menuOverlay = $("menuOverlay"), pauseOverlay = $("pauseOverlay");
+var countdownEl = $("countdown"), commentText = $("commentText");
+
+/* ================= Audio (synthesized) ================= */
+var audioCtx = null, masterGain = null, soundOn = true, noiseBuf = null;
+function ensureAudio(){
+  if (audioCtx) { if (audioCtx.state === "suspended") audioCtx.resume(); return; }
+  try{
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.45;
+    masterGain.connect(audioCtx.destination);
+    var len = audioCtx.sampleRate * 0.8;
+    noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    var d = noiseBuf.getChannelData(0);
+    for (var i=0;i<len;i++) d[i] = Math.random()*2-1;
+  }catch(e){ audioCtx = null; }
+}
+function tone(freqFrom, freqTo, dur, type, vol, delay){
+  if (!audioCtx || !soundOn) return;
+  var t = audioCtx.currentTime + (delay||0);
+  var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freqFrom, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20,freqTo), t+dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+  o.connect(g); g.connect(masterGain); o.start(t); o.stop(t+dur+0.02);
+}
+function noise(dur, filterFreq, vol, delay){
+  if (!audioCtx || !soundOn || !noiseBuf) return;
+  var t = audioCtx.currentTime + (delay||0);
+  var src = audioCtx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  var f = audioCtx.createBiquadFilter(); f.type = "lowpass";
+  f.frequency.setValueAtTime(filterFreq, t);
+  f.frequency.exponentialRampToValueAtTime(80, t+dur);
+  var g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+  src.connect(f); f.connect(g); g.connect(masterGain);
+  src.start(t); src.stop(t+dur+0.02);
+}
+var sfx = {
+  shoot: function(){ tone(170,45,0.13,"square",0.16); noise(0.10,2600,0.20); },
+  hit:   function(){ noise(0.16,1200,0.34); tone(110,40,0.18,"sine",0.30); },
+  clank: function(){ tone(720,520,0.07,"triangle",0.10); noise(0.05,5000,0.06); },
+  brick: function(){ noise(0.14,800,0.26); },
+  boom:  function(){ noise(0.75,900,0.55); tone(90,28,0.7,"sine",0.5); noise(0.4,300,0.4,0.05); },
+  pickup:function(){ tone(660,660,0.09,"sine",0.18); tone(990,990,0.13,"sine",0.18,0.09); },
+  shieldHit:function(){ tone(520,880,0.12,"sine",0.14); }
+};
+
+/* ================= Helpers ================= */
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function dist(ax,ay,bx,by){ var dx=ax-bx, dy=ay-by; return Math.sqrt(dx*dx+dy*dy); }
+function angleDiff(a,b){ var d=(a-b)%(Math.PI*2); if(d>Math.PI)d-=Math.PI*2; if(d<-Math.PI)d+=Math.PI*2; return d; }
+function turnToward(cur,target,maxStep){
+  var d = angleDiff(target,cur);
+  if (Math.abs(d) <= maxStep) return target;
+  return cur + Math.sign(d)*maxStep;
+}
+function rand(a,b){ return a + Math.random()*(b-a); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+/* ================= Map =================
+   Seeds in the top-left quadrant, mirrored on both axes so the
+   arena is perfectly fair for both spawns. */
+var MAP_SEEDS = [
+  // [col,row,type]  b=brick s=steel w=water
+  [4,2,"b"],[5,2,"b"],[4,3,"b"],[8,4,"b"],[8,5,"b"],[2,6,"b"],[10,1,"b"],[6,7,"b"],
+  [6,3,"s"],[11,5,"s"],[11,7,"s"],
+  [9,6,"w"]
+];
+function buildObstacles(){
+  var seen = {}, list = [];
+  MAP_SEEDS.forEach(function(s){
+    var cols = [s[0], 23-s[0]], rows = [s[1], 15-s[1]];
+    cols.forEach(function(c){ rows.forEach(function(r){
+      var key = c+","+r;
+      if (seen[key]) return; seen[key] = true;
+      list.push({ x:c*CELL, y:r*CELL, w:CELL, h:CELL, type:s[2], hp: s[2]==="b"?40:Infinity, seed: Math.random()*10 });
+    });});
+  });
+  return list;
+}
+/* deterministic floor speckles */
+var speckles = [];
+(function(){ var s=1234567; function rnd(){ s=(s*1103515245+12345)%2147483648; return s/2147483648; }
+  for (var i=0;i<320;i++) speckles.push({x:rnd()*W,y:rnd()*H,r:1+rnd()*2.6,a:0.04+rnd()*0.10});
+})();
+
+/* ================= State ================= */
+var state = "menu"; // menu | countdown | playing | paused | roundEnd | matchEnd
+var obstacles = buildObstacles();
+var bullets = [], particles = [], floaters = [], tracks = [], powerups = [], shockwaves = [];
+var scoreYou = 0, scoreClaude = 0, round = 1, roundTimer = ROUND_TIME;
+var stateTimer = 0, gameTime = 0, shake = 0, powerupTimer = 7, trackTimer = 0;
+var lastCommentAt = -10;
+
+function makeTank(isPlayer){
+  return {
+    isPlayer:isPlayer,
+    x: isPlayer?92:W-92, y:H/2,
+    vx:0, vy:0, r:18,
+    hull: isPlayer?0:Math.PI, turret: isPlayer?0:Math.PI,
+    hp:MAX_HP, alive:true, cooldown:0, hitFlash:0, recoil:0, trackPhase:0,
+    rapidUntil:-1, shieldUntil:-1,
+    // AI brain
+    thinkTimer:0, strafeDir:1, strafeTimer:2, aimErr:0, moveAngle:isPlayer?0:Math.PI,
+    targetX:0, targetY:0, stuckTimer:0, lastX:0, lastY:0, escapeTimer:0, escapeAngle:0,
+    // exposed thinking state (shown in the brain panel / arena overlay)
+    intentKey:"", intent:"思考中", intentReason:"", los:false, dToPlayer:0,
+    aimX:0, aimY:0, leadPx:0, turretErr:0, dodgeUntil:-1, dodgeAngle:0,
+    // upgraded brain state
+    path:[], pathI:0, dashUntil:-1, dashAngle:0, dashPower:1, jukeTimer:1.2,
+    holdFire:false, breach:false, breachX:0, breachY:0,
+    lastPlayerVx:0, lastPlayerVy:0, playerAx:0, playerAy:0, playerCooldownEst:0,
+    shotsHit:0, hitsTaken:0, winShots:0, winHits:0, winTaken:0, adaptTimer:7,
+    adaptRange:(typeof brain!=="undefined" && brain && brain.adaptRange) ? brain.adaptRange : 265
+  };
+}
+var player = makeTank(true), ai = makeTank(false);
+
+function resetRound(){
+  obstacles = buildObstacles();
+  bullets = []; particles = []; floaters = []; tracks = []; powerups = []; shockwaves = [];
+  player = makeTank(true); ai = makeTank(false);
+  roundTimer = ROUND_TIME; powerupTimer = rand(6,9); shake = 0;
+  updateHUD(); updateTimerLabel();
+}
+function startMatch(){
+  scoreYou = 0; scoreClaude = 0; round = 1;
+  brain.decisions = 0; brain.shots = 0; brain.dodges = 0; brain.hits = 0; brain.adaptRange = 265;
+  resetRound();
+  brain.lastIntentKey = ""; brain.lastLos = null; brain.lastHeartbeatAt = gameTime;
+  $("brainLog").innerHTML = "";
+  menuOverlay.hidden = true; pauseOverlay.hidden = true;
+  beginCountdown();
+  say("来吧！第 1 回合——盯着「Muse 大脑」面板，你能看到我每一步怎么想。", true);
+}
+function beginCountdown(){
+  state = "countdown"; stateTimer = 1.35;
+  countdownEl.hidden = false;
+  countdownEl.textContent = "第 " + round + " 回合";
+  brain.lastIntentKey = ""; brain.lastLos = null; brain.lastHeartbeatAt = gameTime;
+  brainLog("开局", "第 " + round + " 回合。" + brainParamsText());
+}
+function endRound(winner){ // winner: "you" | "Muse" | "draw"
+  state = "roundEnd"; stateTimer = 2.4;
+  if (winner === "you"){ scoreYou++; say(pick(["这一回合归你了……下一回合我可不客气。","好吧，你赢了这回合。我正在复盘。","被你击毁了。等着，我马上回来。"]), true); }
+  else if (winner === "Muse"){ scoreClaude++; say(pick(["这一回合我拿下了！还来吗？","哈哈，我的炮还是快了一点。","回合归我。别灰心，下一回合见真章。"]), true); }
+  else say("同归于尽！这一回合算平局。", true);
+  brainLog("复盘", "第 " + round + " 回合结束，比分 " + scoreYou + " : " + scoreClaude +
+    "。本局累计决策 " + brain.decisions + " 次、开火 " + brain.shots + " 次（命中 " +
+    brain.hits + " 次" + (brain.shots ? "，命中率 " + Math.round(brain.hits/brain.shots*100) + "%" : "") +
+    "）、躲炮 " + brain.dodges + " 次。");
+  updateHUD();
+}
+function endMatch(){
+  state = "matchEnd";
+  var youWon = scoreYou > scoreClaude;
+  $("menuTitle").textContent = youWon ? "你赢了！" : "我赢了！";
+  $("menuSub").innerHTML = youWon
+    ? "比分 " + scoreYou + " : " + scoreClaude + "。甘拜下风，你的走位和炮法都在线。<br>不服？哦不，是我不服——再来一局！"
+    : "比分 " + scoreYou + " : " + scoreClaude + "。这一局我笑到了最后。<br>调整一下战术，再来挑战我吧！";
+  $("startBtn").textContent = "再来一局";
+  menuOverlay.hidden = false;
+  say(youWon ? "你赢了整场比赛，厉害！再来一局让我扳回来？" : "我赢了整场比赛！要不要再来一局复仇？", true);
+}
+
+/* ================= Commentary ================= */
+function say(text, force){
+  if (!force && gameTime - lastCommentAt < 2.6) return;
+  lastCommentAt = gameTime;
+  commentText.textContent = text;
+}
+
+/* ================= Muse brain (exposed thinking) ================= */
+var brain = {
+  enabled:true, decisions:0, shots:0, dodges:0, hits:0, adaptRange:265,
+  lastIntentKey:"", lastLos:null, lastLosLogAt:-10,
+  lastDodgeLogAt:-10, lastMissDodgeLogAt:-10, lastJukeLogAt:-10, lastHeartbeatAt:0, uiTimer:0
+};
+function brainStamp(){
+  return "T+" + Math.max(0, ROUND_TIME - roundTimer).toFixed(1) + "s";
+}
+function brainLog(tag, text){
+  var log = $("brainLog");
+  if (!log) return;
+  var li = document.createElement("li");
+  var time = document.createElement("span");
+  time.className = "bt"; time.textContent = brainStamp();
+  var tg = document.createElement("span");
+  tg.className = "btag"; tg.textContent = tag;
+  li.appendChild(time); li.appendChild(tg);
+  li.appendChild(document.createTextNode(text));
+  if (log.firstChild) log.insertBefore(li, log.firstChild);
+  else log.appendChild(li);
+  while (log.children.length > 42) log.removeChild(log.lastChild);
+}
+function setIntent(key, title, reason){
+  ai.intentKey = key; ai.intent = title; ai.intentReason = reason;
+  if (state === "playing" && brain.lastIntentKey !== key){
+    brain.lastIntentKey = key;
+    brainLog("决策", "「" + title + "」" + reason);
+  }
+}
+function dirName(a){
+  var dirs = ["向东","向东南","向南","向西南","向西","向西北","向北","向东北"];
+  var idx = Math.round((((a % (Math.PI*2)) + Math.PI*2) % (Math.PI*2)) / (Math.PI/4)) % 8;
+  return dirs[idx];
+}
+function brainParamsText(){
+  var cfg = DIFFS[difficulty];
+  return DIFFS[difficulty].label + "难度参数：每 " + cfg.react.toFixed(2) +
+    " 秒重新决策一次 · 瞄准误差上限 ±" + (cfg.aimErr*57.3).toFixed(1) +
+    "° · 截击预判 " + Math.round(cfg.predict*100) +
+    "% · 躲炮反应 " + Math.round(Math.min(1,cfg.dodge)*100) +
+    "% · 战术评分 " + Math.round(cfg.tactic*100) +
+    "% · 炮弹速度 " + cfg.bulletSpeed +
+    "。已决策 " + brain.decisions + " 次 · 开火 " + brain.shots +
+    " 次（命中 " + brain.hits + " 次）· 成功躲炮 " + brain.dodges +
+    " 次 · 当前适应交战距离 " + Math.round(brain.adaptRange) + "px。";
+}
+function updateBrainUI(){
+  var panel = $("brainPanel");
+  if (!panel) return;
+  var live = state === "playing";
+  if (panel.classList.contains("live") !== live) panel.classList.toggle("live", live);
+  if (state === "menu"){
+    $("brainIntent").textContent = "待机中";
+    $("brainReason").textContent = "还没开战。点「开始对战」后，我每 " +
+      DIFFS[difficulty].react.toFixed(2) + " 秒重新决策一次：先感知距离、视线和来袭炮弹，再决定走位、抢补给还是开火。";
+  } else if (state === "matchEnd"){
+    $("brainIntent").textContent = "比赛结束，复盘中";
+    $("brainReason").textContent = "这一局我一共决策了 " + brain.decisions +
+      " 次、开火 " + brain.shots + " 次、躲开炮弹 " + brain.dodges + " 次。再来一局，流水账重新记。";
+  } else {
+    $("brainIntent").textContent = gameTime < ai.dodgeUntil ? "躲炮弹！" : ai.intent;
+    $("brainReason").textContent = ai.intentReason || "正在观察你的走位……";
+  }
+  if (state === "menu" || state === "matchEnd"){
+    $("bDist").textContent = "—（开战后实时感知）";
+    $("bLead").textContent = "—";
+    $("bAlign").textContent = "—";
+    $("bCooldown").textContent = "—";
+  } else {
+    $("bDist").textContent = Math.round(ai.dToPlayer) + " px · " + (ai.los ? "有通视" : "被墙挡住");
+    $("bLead").textContent = Math.round(ai.leadPx) + " px" + (ai.leadPx > 8 ? "（打你将要到的位置）" : "（你没怎么动）");
+    $("bAlign").textContent = "误差 " + (ai.turretErr*57.3).toFixed(1) + "°" + (ai.turretErr < 0.07 ? " · 可开火" : " · 还在转炮塔");
+    $("bCooldown").textContent = (ai.cooldown > 0 ? "还差 " + ai.cooldown.toFixed(2) + " 秒" : "就绪") +
+      " · " + Math.round(ai.adaptRange) + "px";
+  }
+  $("bParams").textContent = brainParamsText();
+}
+
+/* ================= HUD ================= */
+function updateHUD(){
+  $("hpYou").style.transform = "scaleX(" + clamp(player.hp/MAX_HP,0,1) + ")";
+  $("hpClaude").style.transform = "scaleX(" + clamp(ai.hp/MAX_HP,0,1) + ")";
+  $("hpYouNum").textContent = "装甲 " + Math.max(0,Math.round(player.hp));
+  $("hpClaudeNum").textContent = "装甲 " + Math.max(0,Math.round(ai.hp));
+  $("scoreYou").textContent = scoreYou;
+  $("scoreClaude").textContent = scoreClaude;
+  $("roundLabel").textContent = "第 " + round + " 回合";
+  var html = "";
+  for (var i=0;i<WIN_SCORE;i++) html += '<span class="' + (i<scoreYou?"on-you":"off") + '">●</span>';
+  html += '<span class="off">|</span>';
+  for (var j=0;j<WIN_SCORE;j++) html += '<span class="' + (j<scoreClaude?"on-Muse":"off") + '">●</span>';
+  $("pips").innerHTML = html;
+}
+function updateTimerLabel(){
+  var t = Math.max(0, Math.ceil(roundTimer));
+  $("timer").textContent = Math.floor(t/60) + ":" + ("0"+(t%60)).slice(-2);
+}
+
+/* ================= Collision ================= */
+function circleRectHit(cx,cy,r,rect){
+  var nx = clamp(cx, rect.x, rect.x+rect.w), ny = clamp(cy, rect.y, rect.y+rect.h);
+  var dx = cx-nx, dy = cy-ny;
+  return dx*dx+dy*dy < r*r;
+}
+function tankBlocked(x,y,r){
+  if (x < r+6 || x > W-r-6 || y < r+6 || y > H-r-6) return true;
+  for (var i=0;i<obstacles.length;i++){
+    if (circleRectHit(x,y,r,obstacles[i])) return true;
+  }
+  return false;
+}
+function moveTank(t, dt){
+  // axis-separated movement so tanks slide along walls
+  var nx = t.x + t.vx*dt;
+  if (!tankBlocked(nx, t.y, t.r)) t.x = nx; else t.vx = 0;
+  var ny = t.y + t.vy*dt;
+  if (!tankBlocked(t.x, ny, t.r)) t.y = ny; else t.vy = 0;
+  t.x = clamp(t.x, t.r+6, W-t.r-6);
+  t.y = clamp(t.y, t.r+6, H-t.r-6);
+}
+function lineOfSight(x1,y1,x2,y2){
+  var d = dist(x1,y1,x2,y2), steps = Math.max(1, Math.floor(d/12));
+  for (var i=1;i<steps;i++){
+    var px = x1+(x2-x1)*i/steps, py = y1+(y2-y1)*i/steps;
+    for (var j=0;j<obstacles.length;j++){
+      var o = obstacles[j];
+      if (o.type === "w") continue;
+      if (px > o.x+2 && px < o.x+o.w-2 && py > o.y+2 && py < o.y+o.h-2) return false;
+    }
+  }
+  return true;
+}
+
+/* ================= Combat ================= */
+function tryFire(t){
+  if (!t.alive || t.cooldown > 0 || state !== "playing") return false;
+  var rapid = gameTime < t.rapidUntil;
+  var base = t.isPlayer ? 0.36 : DIFFS[difficulty].aiCooldown;
+  t.cooldown = rapid ? base*0.45 : base;
+  t.recoil = 1;
+  if (t.isPlayer) ai.playerCooldownEst = t.cooldown; // I can see you fire
+  var bSpeed = t.isPlayer ? (rapid?620:540)
+                          : DIFFS[difficulty].bulletSpeed + (rapid?80:0);
+  var mx = t.x + Math.cos(t.turret)*38, my = t.y + Math.sin(t.turret)*38;
+  bullets.push({
+    x:mx, y:my,
+    vx:Math.cos(t.turret)*bSpeed,
+    vy:Math.sin(t.turret)*bSpeed,
+    owner:t, life:1.6
+  });
+  for (var i=0;i<6;i++){
+    var a = t.turret + rand(-0.35,0.35), sp = rand(60,190);
+    particles.push({x:mx,y:my,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:rand(0.08,0.2),max:0.2,size:rand(2,4.5),color:"#ffd27a"});
+  }
+  sfx.shoot();
+  return true;
+}
+function burst(x,y,n,colors,speed,size,life){
+  for (var i=0;i<n;i++){
+    var a = Math.random()*Math.PI*2, sp = rand(speed*0.25,speed);
+    var lf = rand(life*0.4,life);
+    particles.push({x:x,y:y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:lf,max:lf,size:rand(size*0.4,size),color:pick(colors)});
+  }
+  if (particles.length > 500) particles.splice(0, particles.length-500);
+}
+function damageTank(t, dmg, fromPlayer){
+  if (!t.alive) return false;
+  if (gameTime < t.shieldUntil){
+    burst(t.x,t.y,10,["#9fdcff","#ffffff"],180,3.5,0.3);
+    floaters.push({x:t.x,y:t.y-34,text:"护盾挡下！",color:"#9fdcff",life:0.9});
+    sfx.shieldHit();
+    say(t.isPlayer ? "护盾救了你一命……" : "哎，我的护盾挡下了！");
+    return false;
+  }
+  t.hp -= dmg; t.hitFlash = 0.14;
+  burst(t.x,t.y,16,["#ffb35c","#ff7a3d","#5a5a5a","#ffd27a"],260,4.5,0.55);
+  floaters.push({x:t.x+rand(-8,8),y:t.y-34,text:"-"+dmg,color: t.isPlayer?"#7cc7f2":"#ffb35c",life:0.9});
+  shake = Math.min(9, shake + 4.5);
+  sfx.hit(); updateHUD();
+  if (t.hp <= 0){
+    t.hp = 0; t.alive = false;
+    burst(t.x,t.y,70,["#ffd27a","#ff7a3d","#e03c14","#3a3a3a","#8a8a8a"],380,6,1.1);
+    shockwaves.push({x:t.x,y:t.y,r:8,life:0.5,max:0.5});
+    shake = 13; sfx.boom(); updateHUD();
+    return true;
+  }
+  if (fromPlayer && !t.isPlayer){
+    if (t.hp <= 30) say(pick(["我快撑不住了……但我不会认输！","装甲告急！得找个维修包了。"]));
+    else say(pick(["哎哟，这一炮够准！","被你打中了，我要认真了。","好炮法！不过我还没倒下。"]));
+  } else if (!fromPlayer && t.isPlayer){
+    if (t.hp <= 30) say(pick(["你的装甲快见底了，小心！","再来一炮就……你躲得掉吗？"]));
+    else say(pick(["打中你了！","这一炮怎么样？","别躲，下一发还来！"]));
+  }
+  return true;
+}
+function spawnPowerup(){
+  var types = ["repair","rapid","shield"];
+  if (player.hp < 55 || ai.hp < 55) types.push("repair","repair");
+  var type = pick(types);
+  for (var tries=0;tries<40;tries++){
+    var x = rand(70,W-70), y = rand(60,H-60);
+    if (tankBlocked(x,y,24)) continue;
+    if (dist(x,y,player.x,player.y) < 130 || dist(x,y,ai.x,ai.y) < 130) continue;
+    powerups.push({x:x,y:y,type:type,life:14,born:gameTime});
+    brainLog("感知", (type==="repair"?"维修":type==="rapid"?"速射":"护盾") +
+      "补给刷出来了：离我 " + Math.round(dist(x,y,ai.x,ai.y)) +
+      "px，离你 " + Math.round(dist(x,y,player.x,player.y)) + "px。我先算算值不值得抢。");
+    say(pick(["补给刷出来了，看谁先抢到！","有补给！我可不会让着你。","补给出现——冲啊！"]));
+    return;
+  }
+}
+function applyPowerup(t,p){
+  var names = {repair:"维修 +35", rapid:"速射！", shield:"护盾！"};
+  if (p.type === "repair") t.hp = clamp(t.hp+35,0,MAX_HP);
+  if (p.type === "rapid") t.rapidUntil = gameTime + 7;
+  if (p.type === "shield") t.shieldUntil = gameTime + 7;
+  floaters.push({x:t.x,y:t.y-40,text:names[p.type],color:"#b8f28a",life:1.2});
+  burst(p.x,p.y,18,["#b8f28a","#ffffff","#ffd27a"],200,4,0.5);
+  sfx.pickup(); updateHUD();
+  if (t.isPlayer) say(pick(["被你抢先了！","好吧，这个补给归你。","你手速真快……"]));
+  else say(pick(["补给归我了！","抢到了，这下优势在我。","嘿嘿，我先到一步。"]));
+}
+
+/* ================= Input ================= */
+var keys = {};
+var mouse = { x:W*0.75, y:H/2, down:false, active:false };
+var moveStick = { x:0, y:0, active:false };
+var aimStick = { x:0, y:0, active:false };
+var fireHeld = false;
+
+window.addEventListener("keydown", function(e){
+  var k = e.key.toLowerCase();
+  if (["arrowup","arrowdown","arrowleft","arrowright"," "].indexOf(k) >= 0 && state !== "menu") e.preventDefault();
+  keys[k] = true;
+  if (k === "p" || k === "escape") togglePause();
+  if ((k === " " || k === "enter") && state === "menu") { /* let button handle it */ }
+});
+window.addEventListener("keyup", function(e){ keys[e.key.toLowerCase()] = false; });
+window.addEventListener("blur", function(){ keys = {}; mouse.down = false; fireHeld = false; });
+
+function canvasPos(e){
+  var rect = canvas.getBoundingClientRect();
+  return { x:(e.clientX-rect.left)/rect.width*W, y:(e.clientY-rect.top)/rect.height*H };
+}
+canvas.addEventListener("mousemove", function(e){
+  var p = canvasPos(e); mouse.x = p.x; mouse.y = p.y; mouse.active = true;
+});
+canvas.addEventListener("mousedown", function(e){
+  ensureAudio();
+  var p = canvasPos(e); mouse.x = p.x; mouse.y = p.y; mouse.active = true; mouse.down = true;
+});
+window.addEventListener("mouseup", function(){ mouse.down = false; });
+canvas.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+function setupStick(el, vec){
+  var knob = el.querySelector(".knob");
+  var pointerId = null;
+  function setKnob(dx,dy){ knob.style.transform = "translate(calc(-50% + "+dx+"px), calc(-50% + "+dy+"px))"; }
+  function handle(e){
+    var rect = el.getBoundingClientRect();
+    var cx = rect.left+rect.width/2, cy = rect.top+rect.height/2;
+    var dx = e.clientX-cx, dy = e.clientY-cy;
+    var max = rect.width/2 - 8;
+    var len = Math.sqrt(dx*dx+dy*dy);
+    if (len > max){ dx = dx/len*max; dy = dy/len*max; }
+    vec.x = dx/max; vec.y = dy/max; vec.active = true;
+    setKnob(dx,dy);
+  }
+  el.addEventListener("pointerdown", function(e){
+    ensureAudio(); pointerId = e.pointerId;
+    try{ el.setPointerCapture(pointerId); }catch(err){}
+    handle(e); e.preventDefault();
+  });
+  el.addEventListener("pointermove", function(e){ if (e.pointerId === pointerId) handle(e); });
+  function end(e){
+    if (e.pointerId !== pointerId) return;
+    pointerId = null; vec.x = 0; vec.y = 0; vec.active = false; setKnob(0,0);
+  }
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+}
+setupStick($("stickMove"), moveStick);
+setupStick($("stickAim"), aimStick);
+
+var fireBtn = $("fireBtn");
+fireBtn.addEventListener("pointerdown", function(e){ ensureAudio(); fireHeld = true; e.preventDefault(); });
+["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+  fireBtn.addEventListener(ev, function(){ fireHeld = false; });
+});
+
+/* ================= Player update ================= */
+function updatePlayer(dt){
+  var t = player;
+  if (!t.alive) return;
+  var ix = 0, iy = 0;
+  if (keys["a"] || keys["arrowleft"]) ix -= 1;
+  if (keys["d"] || keys["arrowright"]) ix += 1;
+  if (keys["w"] || keys["arrowup"]) iy -= 1;
+  if (keys["s"] || keys["arrowdown"]) iy += 1;
+  if (moveStick.active && (Math.abs(moveStick.x) > 0.12 || Math.abs(moveStick.y) > 0.12)){
+    ix = moveStick.x; iy = moveStick.y;
+  }
+  var len = Math.sqrt(ix*ix+iy*iy);
+  var speed = 178;
+  var tx = 0, ty = 0;
+  if (len > 0.01){
+    var m = Math.min(1, len);
+    tx = ix/len*speed*m; ty = iy/len*speed*m;
+    t.hull = turnToward(t.hull, Math.atan2(iy,ix), 7*dt);
+  }
+  var accel = 1 - Math.pow(0.0001, dt); // snappy smoothing
+  t.vx += (tx-t.vx)*accel; t.vy += (ty-t.vy)*accel;
+  moveTank(t, dt);
+  t.trackPhase += Math.sqrt(t.vx*t.vx+t.vy*t.vy)*dt*0.35;
+
+  // turret aim: right stick > mouse > hull direction
+  var aimMag = Math.sqrt(aimStick.x*aimStick.x + aimStick.y*aimStick.y);
+  if (aimStick.active && aimMag > 0.25){
+    t.turret = turnToward(t.turret, Math.atan2(aimStick.y, aimStick.x), 14*dt);
+  } else if (mouse.active){
+    t.turret = turnToward(t.turret, Math.atan2(mouse.y-t.y, mouse.x-t.x), 14*dt);
+  } else {
+    t.turret = turnToward(t.turret, t.hull, 10*dt);
+  }
+  var firing = mouse.down || fireHeld || keys[" "] || keys["j"] || keys["f"] ||
+               (aimStick.active && aimMag > 0.62);
+  if (firing) tryFire(t);
+}
+
+/* ================= AI (Muse) =================
+   Upgraded brain: A* pathfinding around walls, tactical position
+   scoring (line of sight / flank angle / nearby cover / range),
+   intercept-course aiming with player-acceleration estimation,
+   frame-level bullet dodging + juking when the player locks on,
+   cover-and-peek when hurt, shield avoidance, brick breaching,
+   powerup race evaluation, and hit-rate learning that adapts the
+   preferred engagement range across rounds. */
+var GRID_C = 24, GRID_R = 16;
+
+function segmentClear(x1,y1,x2,y2,r){
+  var d = dist(x1,y1,x2,y2), steps = Math.max(1, Math.ceil(d/12));
+  for (var i=1;i<steps;i++){
+    if (tankBlocked(x1+(x2-x1)*i/steps, y1+(y2-y1)*i/steps, r)) return false;
+  }
+  return true;
+}
+function steelBetween(x1,y1,x2,y2){
+  var d = dist(x1,y1,x2,y2), steps = Math.max(1, Math.floor(d/12));
+  for (var i=1;i<steps;i++){
+    var px = x1+(x2-x1)*i/steps, py = y1+(y2-y1)*i/steps;
+    for (var j=0;j<obstacles.length;j++){
+      var o = obstacles[j];
+      if (o.type === "s" && px > o.x+2 && px < o.x+o.w-2 && py > o.y+2 && py < o.y+o.h-2) return true;
+    }
+  }
+  return false;
+}
+/* A* over the 24x16 cell grid; every obstacle cell is impassable
+   for movement. The raw cell path is then smoothed into waypoints
+   with straight-line shortcuts the hull can actually drive. */
+function findPath(sx,sy,tx,ty){
+  var grid = [], r, c;
+  for (r=0;r<GRID_R;r++){ grid.push([]); for (c=0;c<GRID_C;c++) grid[r].push(false); }
+  obstacles.forEach(function(o){
+    var oc = Math.round(o.x/CELL), orow = Math.round(o.y/CELL);
+    if (oc>=0 && oc<GRID_C && orow>=0 && orow<GRID_R) grid[orow][oc] = true;
+  });
+  function nearestFree(cc,rr){
+    cc = clamp(cc,0,GRID_C-1); rr = clamp(rr,0,GRID_R-1);
+    if (!grid[rr][cc]) return {c:cc,r:rr};
+    for (var rad=1;rad<10;rad++){
+      for (var dc=-rad;dc<=rad;dc++) for (var dr=-rad;dr<=rad;dr++){
+        var nc=cc+dc, nr=rr+dr;
+        if (nc<0||nr<0||nc>=GRID_C||nr>=GRID_R) continue;
+        if (!grid[nr][nc]) return {c:nc,r:nr};
+      }
+    }
+    return {c:cc,r:rr};
+  }
+  var start = nearestFree(Math.floor(sx/CELL), Math.floor(sy/CELL));
+  var goal  = nearestFree(Math.floor(tx/CELL), Math.floor(ty/CELL));
+  function h(n){ return Math.abs(n.c-goal.c) + Math.abs(n.r-goal.r); }
+  var open = [{c:start.c,r:start.r,g:0,f:h(start),parent:null}];
+  var best = {}; best[start.c+","+start.r] = 0;
+  var found = null, guard = 0;
+  while (open.length && guard++ < 900){
+    var bi = 0;
+    for (var i=1;i<open.length;i++) if (open[i].f < open[bi].f) bi = i;
+    var cur = open.splice(bi,1)[0];
+    if (cur.c === goal.c && cur.r === goal.r){ found = cur; break; }
+    var dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    for (var k=0;k<4;k++){
+      var nc = cur.c+dirs[k][0], nr = cur.r+dirs[k][1];
+      if (nc<0||nr<0||nc>=GRID_C||nr>=GRID_R || grid[nr][nc]) continue;
+      var ng = cur.g + 1, key = nc+","+nr;
+      if (best[key] !== undefined && best[key] <= ng) continue;
+      best[key] = ng;
+      var node = {c:nc,r:nr,g:ng,f:ng+h({c:nc,r:nr}),parent:cur};
+      open.push(node);
+    }
+  }
+  var pts = [];
+  if (found){
+    var chain = [], n = found;
+    while (n){ chain.push(n); n = n.parent; }
+    chain.reverse();
+    for (var m=1;m<chain.length;m++)
+      pts.push({x:chain[m].c*CELL+CELL/2, y:chain[m].r*CELL+CELL/2});
+  }
+  if (!tankBlocked(tx,ty,ai.r)) pts.push({x:tx,y:ty});
+  else if (!pts.length) pts.push({x:tx,y:ty});
+  // smooth: greedily skip to the farthest waypoint we can drive to
+  var smooth = [], cx = sx, cy = sy, idx = 0;
+  while (idx < pts.length){
+    var far = idx;
+    for (var j=pts.length-1;j>idx;j--){
+      if (segmentClear(cx,cy,pts[j].x,pts[j].y,ai.r-3)){ far = j; break; }
+    }
+    smooth.push(pts[far]); cx = pts[far].x; cy = pts[far].y; idx = far+1;
+  }
+  return smooth;
+}
+/* Score candidate firing positions around the player: line of
+   sight, flank angle vs the player's turret, nearby cover for
+   peeking, edge/corner safety, travel cost, and hysteresis so the
+   choice doesn't jitter every think tick. */
+function chooseEngagePoint(t, cfg, prefRange, wantLOS){
+  var bestPt = null, bestScore = -Infinity;
+  var curAng = Math.atan2(t.y-player.y, t.x-player.x);
+  for (var ai2=0; ai2<16; ai2++){
+    var ang = ai2/16*Math.PI*2;
+    var radii = [prefRange-42, prefRange, prefRange+42];
+    for (var ri=0; ri<3; ri++){
+      var rad = radii[ri];
+      var x = clamp(player.x + Math.cos(ang)*rad, 46, W-46);
+      var y = clamp(player.y + Math.sin(ang)*rad, 46, H-46);
+      if (tankBlocked(x,y,t.r+2)) continue;
+      var losC = lineOfSight(x,y,player.x,player.y);
+      var score = wantLOS ? (losC ? 3.4 : -2.8) : (losC ? -2.4 : 2.8);
+      score -= dist(t.x,t.y,x,y)/270;
+      score -= Math.abs(rad-prefRange)/160;
+      var flank = Math.abs(angleDiff(ang, player.turret))/Math.PI;
+      score += flank*1.25*cfg.tactic;
+      var coverNear = 0;
+      for (var j=0;j<obstacles.length;j++){
+        var o = obstacles[j];
+        if (o.type !== "w" && dist(x,y,o.x+20,o.y+20) < 108) coverNear++;
+      }
+      score += Math.min(3,coverNear)*0.24;
+      var edge = Math.min(x, W-x, y, H-y);
+      if (edge < 95) score -= (95-edge)/95*1.3;
+      score -= dist(x,y,t.targetX,t.targetY)/950;
+      var rel = angleDiff(ang, curAng);
+      score += (rel*t.strafeDir > 0 ? 0.42 : -0.18);
+      if (score > bestScore){ bestScore = score; bestPt = {x:x,y:y,los:losC}; }
+    }
+  }
+  return bestPt;
+}
+function findCoverPoint(t){
+  var bestPt = null, bestScore = -Infinity;
+  for (var i=0;i<obstacles.length;i++){
+    var o = obstacles[i];
+    if (o.type === "w") continue;
+    var ox = o.x+20, oy = o.y+20;
+    var d = Math.max(1, dist(player.x,player.y,ox,oy));
+    var x = ox + (ox-player.x)/d*74, y = oy + (oy-player.y)/d*74;
+    if (x < 46 || x > W-46 || y < 46 || y > H-46) continue;
+    if (tankBlocked(x,y,t.r+2)) continue;
+    if (lineOfSight(player.x,player.y,x,y)) continue; // must break sight
+    var score = -dist(t.x,t.y,x,y)/5.5 - dist(player.x,player.y,x,y)/14 +
+                (o.type === "s" ? 20 : 0);
+    if (score > bestScore){ bestScore = score; bestPt = {x:x,y:y}; }
+  }
+  return bestPt;
+}
+function firstBrickBetween(x1,y1,x2,y2){
+  var d = dist(x1,y1,x2,y2), steps = Math.max(1, Math.floor(d/10));
+  for (var i=2;i<steps;i++){
+    var px = x1+(x2-x1)*i/steps, py = y1+(y2-y1)*i/steps;
+    for (var j=0;j<obstacles.length;j++){
+      var o = obstacles[j];
+      if (o.type === "b" && px > o.x && px < o.x+o.w && py > o.y && py < o.y+o.h)
+        return {x:o.x+20, y:o.y+20, hp:o.hp};
+    }
+  }
+  return null;
+}
+function clearSide(t, baseAngle, preferDir){
+  // pick the perpendicular dash side with actual room to move
+  var sides = [preferDir, -preferDir];
+  for (var i=0;i<2;i++){
+    var a = baseAngle + Math.PI/2*sides[i];
+    if (!tankBlocked(t.x+Math.cos(a)*72, t.y+Math.sin(a)*72, t.r)) return a;
+  }
+  return baseAngle + Math.PI/2*preferDir;
+}
+
+function updateAI(dt){
+  var t = ai, cfg = DIFFS[difficulty];
+  if (!t.alive || !player.alive) return;
+  var dToPlayer = dist(t.x,t.y,player.x,player.y);
+  var los = lineOfSight(t.x,t.y,player.x,player.y);
+  t.los = los; t.dToPlayer = dToPlayer;
+  t.playerCooldownEst = Math.max(0, t.playerCooldownEst - dt);
+  if (brain.lastLos !== null && brain.lastLos !== los &&
+      gameTime - brain.lastLosLogAt > 1.4){
+    brain.lastLosLogAt = gameTime;
+    brainLog("感知", los
+      ? "重新看到你了，视线通畅（距离 " + Math.round(dToPlayer) + "px），可以瞄准开火。"
+      : "视线被墙挡住了，我不会盲目开火，先移动找射界。");
+  }
+  brain.lastLos = los;
+
+  /* --- track player acceleration for intercept aiming --- */
+  if (dt > 0){
+    var rawAx = clamp((player.vx - t.lastPlayerVx)/dt, -950, 950);
+    var rawAy = clamp((player.vy - t.lastPlayerVy)/dt, -950, 950);
+    var blend = 1 - Math.pow(0.002, dt);
+    t.playerAx += (rawAx - t.playerAx)*blend;
+    t.playerAy += (rawAy - t.playerAy)*blend;
+    t.lastPlayerVx = player.vx; t.lastPlayerVy = player.vy;
+  }
+
+  /* --- frame-level bullet dodging (not just on think ticks) --- */
+  for (var bi=0; bi<bullets.length; bi++){
+    var b = bullets[bi];
+    if (b.owner !== player || b.aiReacted) continue;
+    var rx = t.x-b.x, ry = t.y-b.y;
+    var bs = Math.sqrt(b.vx*b.vx+b.vy*b.vy);
+    var along = (rx*b.vx+ry*b.vy)/bs;
+    if (along < 0 || along > 360) continue;
+    var px = b.x + b.vx/bs*along, py = b.y + b.vy/bs*along;
+    var perpDist = dist(t.x,t.y,px,py);
+    var tti = along/bs;
+    if (perpDist >= 54 || tti > 0.62) continue;
+    if (!lineOfSight(b.x,b.y,t.x,t.y)) continue; // a wall will eat it
+    b.aiReacted = true;
+    if (Math.random() < Math.min(1, cfg.dodge)){
+      var side = ((t.x-px)*b.vy - (t.y-py)*b.vx) >= 0 ? 1 : -1;
+      t.dashAngle = clearSide(t, Math.atan2(b.vy,b.vx), side);
+      t.dashUntil = gameTime + 0.36;
+      t.dashPower = cfg.dash;
+      t.dodgeUntil = t.dashUntil;
+      t.dodgeAngle = t.dashAngle;
+      t.strafeDir = side;
+      if (gameTime - brain.lastDodgeLogAt > 1.2){
+        brain.lastDodgeLogAt = gameTime;
+        brain.dodges++;
+        brainLog("躲闪", "炮弹 " + tti.toFixed(2) + " 秒后到，预计从我 " +
+          Math.round(perpDist) + "px 处擦过——" + dirName(t.dashAngle) +
+          "加速横移闪开！");
+      }
+    } else if (gameTime - brain.lastMissDodgeLogAt > 2.2){
+      brain.lastMissDodgeLogAt = gameTime;
+      brainLog("躲闪", "看到炮弹了，但这档难度我反应慢了半拍，没来得及躲……");
+    }
+  }
+
+  /* --- juke: if your turret is locked on me and your gun is
+         ready, change direction before you fire --- */
+  t.jukeTimer -= dt;
+  var playerAimingAtMe = los && dToPlayer < 540 && t.playerCooldownEst <= 0.02 &&
+    Math.abs(angleDiff(player.turret, Math.atan2(t.y-player.y, t.x-player.x))) < 0.13;
+  if (playerAimingAtMe && t.jukeTimer <= 0 && gameTime >= t.dashUntil){
+    t.jukeTimer = cfg.jukeInterval * rand(0.75, 1.3);
+    t.strafeDir *= -1;
+    t.dashAngle = clearSide(t, Math.atan2(t.y-player.y, t.x-player.x), t.strafeDir);
+    t.dashUntil = gameTime + 0.24;
+    t.dashPower = 1.28;
+    if (gameTime - brain.lastJukeLogAt > 2.6){
+      brain.lastJukeLogAt = gameTime;
+      brainLog("走位", "你的炮塔已经锁定我了——开火前我先" +
+        dirName(t.dashAngle) + "变向，让你这一炮打空。");
+    }
+  }
+
+  /* --- think (at reaction interval) --- */
+  t.thinkTimer -= dt;
+  t.strafeTimer -= dt;
+  if (t.strafeTimer <= 0){ t.strafeDir = Math.random()<0.5?-1:1; t.strafeTimer = rand(1.6,3.2); }
+  if (t.thinkTimer <= 0){
+    t.thinkTimer = cfg.react;
+    brain.decisions++;
+    t.aimErr = (Math.random()+Math.random()-1) * cfg.aimErr;
+    t.holdFire = false;
+    t.breach = false;
+
+    /* hit-rate learning: adapt preferred range (persists across rounds) */
+    t.adaptTimer -= cfg.react;
+    if (t.adaptTimer <= 0){
+      t.adaptTimer = 7;
+      var adapted = false;
+      if (t.winShots >= 5){
+        var rate = t.winHits/t.winShots;
+        if (rate < 0.3 && t.adaptRange > 218){
+          t.adaptRange -= 28; adapted = true;
+          brainLog("学习", "最近 " + t.winShots + " 炮只中了 " + t.winHits +
+            " 炮（命中率 " + Math.round(rate*100) + "%），太远了打不准——把交战距离拉近到 " +
+            Math.round(t.adaptRange) + "px。");
+        } else if (rate > 0.65 && t.adaptRange < 322){
+          t.adaptRange += 18; adapted = true;
+          brainLog("学习", "命中率 " + Math.round(rate*100) +
+            "% 很稳，我拉开一点距离到 " + Math.round(t.adaptRange) +
+            "px，既能打中你又更安全。");
+        }
+      }
+      if (!adapted && t.winTaken >= 3 && t.hp < player.hp && t.adaptRange < 338){
+        t.adaptRange += 24;
+        brainLog("学习", "最近挨了 " + t.winTaken + " 炮还落下风，拉开距离到 " +
+          Math.round(t.adaptRange) + "px 风筝你，不跟你硬换血。");
+      }
+      brain.adaptRange = t.adaptRange;
+      t.winShots = 0; t.winHits = 0; t.winTaken = 0;
+    }
+
+    /* dynamic preferred range */
+    var pref = t.adaptRange;
+    var playerShield = gameTime < player.shieldUntil;
+    var playerRapid = gameTime < player.rapidUntil;
+    var aiBoosted = gameTime < t.rapidUntil || gameTime < t.shieldUntil;
+    if (t.hp < 35) pref += 52;
+    if (player.hp <= 40 && t.hp > player.hp) pref -= 58;
+    if (aiBoosted) pref -= 46;
+    if (playerShield) pref += 72;
+    if (playerRapid) pref += 38;
+    if (t.playerCooldownEst > 0.16 && los) pref -= 34; // push while you reload
+    pref = clamp(pref, 172, 368);
+
+    var tx = null, ty = null;
+    var intentKey = "", intentTitle = "", intentReason = "";
+
+    /* 1) powerup race, judged by who actually gets there first */
+    if (powerups.length){
+      var p = powerups[0];
+      var pName = p.type==="repair" ? "维修" : (p.type==="rapid" ? "速射" : "护盾");
+      var myEta = dist(t.x,t.y,p.x,p.y)/cfg.aiSpeed;
+      var yourEta = dist(player.x,player.y,p.x,p.y)/178;
+      var wantIt = false, deny = false;
+      if (p.type === "repair"){
+        wantIt = (t.hp < 86 && myEta < yourEta + 0.7) ||
+                 (player.hp < 62 && myEta < yourEta + 0.35);
+        deny = wantIt && t.hp >= 86;
+      } else {
+        wantIt = myEta < yourEta + 0.45 || dist(t.x,t.y,p.x,p.y) < 240;
+      }
+      if (wantIt){
+        tx = p.x; ty = p.y;
+        intentKey = "powerup-" + p.type + (deny ? "-deny" : "");
+        intentTitle = deny ? "截胡维修包" : "抢" + pName + "补给";
+        intentReason = deny
+          ? "我血量还行，但你只剩 " + Math.round(player.hp) +
+            " 装甲，这个维修包绝不能让你拿到。我 " + myEta.toFixed(1) +
+            " 秒能到、你 " + yourEta.toFixed(1) + " 秒，截胡！"
+          : "算过路程了：我 " + myEta.toFixed(1) + " 秒到补给、你 " +
+            yourEta.toFixed(1) + " 秒。" +
+            (p.type === "repair" ? "我装甲只剩 " + Math.round(t.hp) + "，先回血。" : "拿下" + pName + "占便宜。");
+      }
+    }
+
+    /* 2) your shield is up: don't waste shells, keep distance */
+    if (tx === null && playerShield && dToPlayer < 430){
+      var ptS = chooseEngagePoint(t, cfg, pref, false);
+      if (ptS){ tx = ptS.x; ty = ptS.y; }
+      t.holdFire = true;
+      intentKey = "shield-avoid"; intentTitle = "避开你的护盾";
+      intentReason = "你护盾还剩 " + (player.shieldUntil-gameTime).toFixed(1) +
+        " 秒，现在开火纯属浪费炮弹。我拉开距离风筝你，等护盾一消失立刻反打。";
+    }
+
+    /* 3) hurt: cover-and-peek instead of trading shots */
+    if (tx === null && t.hp < 36 && cfg.tactic >= 0.5 && !aiBoosted){
+      if (t.cooldown > 0.16){
+        var cover = findCoverPoint(t);
+        if (cover){
+          tx = cover.x; ty = cover.y;
+          intentKey = "cover"; intentTitle = "躲掩体装填";
+          intentReason = "我只剩 " + Math.round(t.hp) +
+            " 装甲，硬换血必输。先躲到掩体后断开你的视线，等炮装填好再探头打一炮就缩回来。";
+        }
+      } else {
+        var ptP = chooseEngagePoint(t, cfg, pref, true);
+        if (ptP){ tx = ptP.x; ty = ptP.y; }
+        intentKey = "peek"; intentTitle = "探头射击";
+        intentReason = "炮装填好了，从掩体边探头抢一个有通视的射击位，打完立刻缩回去。";
+      }
+    }
+
+    /* 4) engage / hunt with tactical position scoring */
+    if (tx === null){
+      if (Math.random() > cfg.tactic){
+        // low difficulties sometimes just orbit naively (放水)
+        var ang0 = Math.atan2(t.y-player.y, t.x-player.x) + 0.55*t.strafeDir;
+        tx = player.x + Math.cos(ang0)*pref;
+        ty = player.y + Math.sin(ang0)*pref;
+        intentKey = "orbit"; intentTitle = "绕圈走位";
+        intentReason = "绕着你走位保持通视，距离 " + Math.round(dToPlayer) + "px。";
+      } else {
+        var pt = chooseEngagePoint(t, cfg, pref, true);
+        if (pt){ tx = pt.x; ty = pt.y; }
+        else { tx = player.x; ty = player.y; }
+        if (!los){
+          intentKey = "hunt-flank"; intentTitle = "绕侧抢射界";
+          intentReason = "视线被墙挡住（距离 " + Math.round(dToPlayer) +
+            "px）。我用路径规划绕过掩体，抢一个能看到你、又在你炮塔侧面的射击位。";
+          // brick in the way and close enough? shoot through it
+          var brick = firstBrickBetween(t.x,t.y,player.x,player.y);
+          if (brick && cfg.tactic >= 0.75 && dist(t.x,t.y,brick.x,brick.y) < 350 &&
+              !steelBetween(t.x,t.y,brick.x,brick.y)){
+            t.breach = true; t.breachX = brick.x; t.breachY = brick.y;
+            intentKey = "breach"; intentTitle = "打穿砖墙开射界";
+            intentReason = "你躲在砖墙后面，绕过去太慢。我直接轰碎这堵砖墙（还剩 " +
+              Math.max(0,Math.round(brick.hp)) + " 耐久），开出一条射界。";
+          }
+        } else if (player.hp <= 40 && t.hp > player.hp){
+          intentKey = "finish"; intentTitle = "压上终结你";
+          intentReason = "你只剩 " + Math.round(player.hp) +
+            " 装甲，我血量占优，压近到 " + Math.round(pref) + "px 贴身终结，不给你抢维修包的机会。";
+        } else if (t.playerCooldownEst > 0.16 && dToPlayer > pref - 20){
+          intentKey = "pressure"; intentTitle = "趁你装填压上";
+          intentReason = "你刚开过炮，还要 " + t.playerCooldownEst.toFixed(2) +
+            " 秒才能再打。趁这个窗口我压上去抢位置，你只能挨打不能还手。";
+        } else if (dToPlayer > pref + 75){
+          intentKey = "close-in"; intentTitle = "抢占射击位";
+          intentReason = "距离 " + Math.round(dToPlayer) + "px 太远。战术评分选了个 " +
+            Math.round(pref) + "px 左右、有通视又靠掩体的位置，规划好路线冲过去。";
+        } else if (dToPlayer < pref - 75){
+          intentKey = "kite"; intentTitle = "风筝拉扯";
+          intentReason = "贴太近了（" + Math.round(dToPlayer) + "px），我边退边横移把距离拉回 " +
+            Math.round(pref) + "px，让你的炮更难命中。";
+        } else {
+          intentKey = "flank"; intentTitle = "侧翼绕打";
+          intentReason = "距离 " + Math.round(dToPlayer) + "px 在舒适区。我往你炮塔的侧面绕，逼你不停转炮塔追我，同时保持通视随时开火。";
+        }
+      }
+    }
+    t.targetX = clamp(tx, 46, W-46);
+    t.targetY = clamp(ty, 46, H-46);
+    t.path = findPath(t.x, t.y, t.targetX, t.targetY);
+    t.pathI = 0;
+    if (t.escapeTimer <= 0) setIntent(intentKey, intentTitle, intentReason);
+  }
+
+  /* --- stuck detection -> escape burst (pathfinding makes this rare) --- */
+  t.stuckTimer += dt;
+  if (t.stuckTimer > 0.9){
+    var moved = dist(t.x,t.y,t.lastX,t.lastY);
+    if (moved < 12 && dist(t.x,t.y,t.targetX,t.targetY) > 70 && t.escapeTimer <= 0 &&
+        gameTime >= t.dashUntil){
+      t.escapeTimer = 0.5;
+      t.escapeAngle = t.moveAngle + (Math.random()<0.5?1:-1)*rand(1.6,2.6);
+      t.strafeDir *= -1;
+      t.path = findPath(t.x, t.y, t.targetX, t.targetY); t.pathI = 0;
+      setIntent("escape", "卡住了，重新规划路线",
+        "刚才 0.9 秒几乎没动。换个角度脱困，并重新规划一条绕墙的路线。");
+    }
+    t.lastX = t.x; t.lastY = t.y; t.stuckTimer = 0;
+  }
+
+  /* --- move: follow path waypoints, dash overrides --- */
+  while (t.path && t.pathI < t.path.length &&
+         dist(t.x,t.y,t.path[t.pathI].x,t.path[t.pathI].y) < 24) t.pathI++;
+  var wp = (t.path && t.pathI < t.path.length) ? t.path[t.pathI]
+                                               : {x:t.targetX, y:t.targetY};
+  var desired = Math.atan2(wp.y-t.y, wp.x-t.x);
+  var offsets = [0, 0.4,-0.4, 0.85,-0.85, 1.35,-1.35];
+  var best = desired, bestScore = -Infinity;
+  for (var k=0;k<offsets.length;k++){
+    var a = desired + offsets[k];
+    var probeX = t.x + Math.cos(a)*54, probeY = t.y + Math.sin(a)*54;
+    var score = Math.cos(offsets[k])*2.2 - dist(probeX,probeY,wp.x,wp.y)/420;
+    if (tankBlocked(probeX,probeY,t.r+2)) score -= 3.2;
+    if (probeX < 40 || probeX > W-40 || probeY < 40 || probeY > H-40) score -= 1.2;
+    if (score > bestScore){ bestScore = score; best = a; }
+  }
+  t.moveAngle = best;
+  var moveA = best, spd = cfg.aiSpeed;
+  if (t.escapeTimer > 0){ t.escapeTimer -= dt; moveA = t.escapeAngle; }
+  if (gameTime < t.dashUntil){ moveA = t.dashAngle; spd *= t.dashPower; }
+  else if (dist(t.x,t.y,t.targetX,t.targetY) < 26 && t.pathI >= (t.path?t.path.length:0)) spd *= 0.4;
+  var tvx = Math.cos(moveA)*spd, tvy = Math.sin(moveA)*spd;
+  var accel = 1 - Math.pow(0.0006, dt);
+  t.vx += (tvx-t.vx)*accel; t.vy += (tvy-t.vy)*accel;
+  moveTank(t, dt);
+  if (Math.sqrt(t.vx*t.vx+t.vy*t.vy) > 24)
+    t.hull = turnToward(t.hull, Math.atan2(t.vy,t.vx), 5.2*dt);
+  t.trackPhase += Math.sqrt(t.vx*t.vx+t.vy*t.vy)*dt*0.35;
+
+  /* --- aim: solve the intercept course, including your
+         acceleration, so the shell meets you where you'll be --- */
+  var bulletSpeed = cfg.bulletSpeed + (gameTime < t.rapidUntil ? 80 : 0);
+  var tFly = dToPlayer/bulletSpeed, aimX = player.x, aimY = player.y;
+  for (var iter=0; iter<3; iter++){
+    var leadT = tFly * cfg.predict;
+    aimX = player.x + player.vx*leadT + 0.5*t.playerAx*leadT*leadT*cfg.tactic;
+    aimY = player.y + player.vy*leadT + 0.5*t.playerAy*leadT*leadT*cfg.tactic;
+    tFly = dist(t.x,t.y,aimX,aimY)/bulletSpeed;
+  }
+  t.aimX = aimX; t.aimY = aimY;
+  t.leadPx = dist(aimX, aimY, player.x, player.y);
+  var wantTurret, fireAtBrick = false;
+  if (t.breach && !los){
+    wantTurret = Math.atan2(t.breachY-t.y, t.breachX-t.x);
+    fireAtBrick = true;
+  } else {
+    wantTurret = Math.atan2(aimY-t.y, aimX-t.x) + t.aimErr;
+  }
+  t.turret = turnToward(t.turret, wantTurret, cfg.turretTurn*dt);
+  t.turretErr = Math.abs(angleDiff(wantTurret, t.turret));
+
+  if (fireAtBrick){
+    if (t.turretErr < 0.06 && dist(t.x,t.y,t.breachX,t.breachY) < 420 && tryFire(t)){
+      brain.shots++; t.winShots++;
+      brainLog("开火", "瞄准挡路的砖墙——轰碎它，开出射界！");
+    }
+  } else if (!t.holdFire && los && dToPlayer < cfg.fireRange &&
+             t.turretErr < cfg.fireAlign &&
+             lineOfSight(t.x,t.y,aimX,aimY)){
+    if (tryFire(t)){
+      brain.shots++; t.winShots++;
+      brainLog("开火", "炮塔对齐误差 " + (t.turretErr*57.3).toFixed(1) + "°，炮弹飞行约 " +
+        tFly.toFixed(2) + " 秒，" +
+        (t.leadPx > 8
+          ? "按你的速度和加速度算出截击点，提前量 " + Math.round(t.leadPx) +
+            "px，打你将要到的位置"
+          : "你没怎么动，直接瞄准本体") + "——开火！");
+    }
+  }
+}
+
+/* ================= Bullets / world update ================= */
+function updateBullets(dt){
+  for (var i=bullets.length-1;i>=0;i--){
+    var b = bullets[i];
+    b.life -= dt;
+    var steps = 3, dead = false;
+    for (var s=0;s<steps && !dead;s++){
+      b.x += b.vx*dt/steps; b.y += b.vy*dt/steps;
+      if (b.x < 8 || b.x > W-8 || b.y < 8 || b.y > H-8){
+        burst(b.x,b.y,5,["#ffd27a","#aaaaaa"],140,3,0.3); dead = true; break;
+      }
+      // obstacles
+      for (var j=0;j<obstacles.length;j++){
+        var o = obstacles[j];
+        if (o.type === "w") continue;
+        if (b.x > o.x-3 && b.x < o.x+o.w+3 && b.y > o.y-3 && b.y < o.y+o.h+3){
+          if (o.type === "b"){
+            o.hp -= BULLET_DMG;
+            burst(b.x,b.y,12,["#c96f4a","#a0522d","#e0a878"],200,4,0.5);
+            sfx.brick();
+            if (o.hp <= 0){
+              burst(o.x+20,o.y+20,26,["#c96f4a","#8a4a2a","#e0a878","#6b6b6b"],260,5,0.8);
+              obstacles.splice(j,1);
+            }
+          } else {
+            burst(b.x,b.y,7,["#ffd27a","#ffffff"],220,3,0.28);
+            sfx.clank();
+          }
+          dead = true; break;
+        }
+      }
+      if (dead) break;
+      // tanks
+      var targets = [player, ai];
+      for (var k=0;k<2;k++){
+        var t = targets[k];
+        if (t === b.owner || !t.alive) continue;
+        if (dist(b.x,b.y,t.x,t.y) < t.r+6){
+          var landed = damageTank(t, BULLET_DMG, b.owner.isPlayer);
+          if (landed && b.owner === ai){ ai.winHits++; ai.shotsHit++; brain.hits++; }
+          if (landed && b.owner === player){ ai.winTaken++; ai.hitsTaken++; }
+          dead = true; break;
+        }
+      }
+    }
+    if (dead || b.life <= 0) bullets.splice(i,1);
+  }
+  // opposing bullets cancel each other
+  for (var a=bullets.length-1;a>=0;a--){
+    for (var c=a-1;c>=0;c--){
+      if (bullets[a].owner !== bullets[c].owner &&
+          dist(bullets[a].x,bullets[a].y,bullets[c].x,bullets[c].y) < 13){
+        burst(bullets[a].x,bullets[a].y,12,["#ffd27a","#ffffff"],220,3.5,0.35);
+        floaters.push({x:bullets[a].x,y:bullets[a].y-16,text:"对炮抵消！",color:"#ffe9a8",life:0.9});
+        say("好家伙，炮弹对撞了！");
+        bullets.splice(a,1); bullets.splice(c,1);
+        a--; break;
+      }
+    }
+  }
+}
+function updateFx(dt){
+  var i;
+  for (i=particles.length-1;i>=0;i--){
+    var p = particles[i];
+    p.life -= dt; p.x += p.vx*dt; p.y += p.vy*dt;
+    p.vx *= (1-2.4*dt); p.vy *= (1-2.4*dt);
+    if (p.life <= 0) particles.splice(i,1);
+  }
+  for (i=floaters.length-1;i>=0;i--){
+    floaters[i].life -= dt; floaters[i].y -= 34*dt;
+    if (floaters[i].life <= 0) floaters.splice(i,1);
+  }
+  for (i=tracks.length-1;i>=0;i--){
+    tracks[i].life -= dt;
+    if (tracks[i].life <= 0) tracks.splice(i,1);
+  }
+  for (i=shockwaves.length-1;i>=0;i--){
+    shockwaves[i].life -= dt; shockwaves[i].r += 420*dt;
+    if (shockwaves[i].life <= 0) shockwaves.splice(i,1);
+  }
+  shake = Math.max(0, shake - 34*dt);
+}
+function dropTracks(dt){
+  trackTimer -= dt;
+  if (trackTimer > 0) return;
+  trackTimer = 0.07;
+  [player,ai].forEach(function(t){
+    if (!t.alive) return;
+    if (Math.sqrt(t.vx*t.vx+t.vy*t.vy) < 30) return;
+    var px = Math.cos(t.hull+Math.PI/2), py = Math.sin(t.hull+Math.PI/2);
+    tracks.push({x:t.x+px*13,y:t.y+py*13,a:t.hull,life:3.6});
+    tracks.push({x:t.x-px*13,y:t.y-py*13,a:t.hull,life:3.6});
+  });
+  if (tracks.length > 260) tracks.splice(0, tracks.length-260);
+}
+
+/* ================= Drawing ================= */
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+function drawFloor(){
+  var g = ctx.createLinearGradient(0,0,W,H);
+  g.addColorStop(0,"#39412c"); g.addColorStop(0.5,"#333b28"); g.addColorStop(1,"#2c3324");
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  // checker mow stripes
+  ctx.fillStyle = "rgba(255,255,255,0.025)";
+  for (var x=0;x<W;x+=CELL*2) ctx.fillRect(x,0,CELL,H);
+  ctx.fillStyle = "rgba(0,0,0,0.05)";
+  for (var y=0;y<H;y+=CELL*2) ctx.fillRect(0,y,W,CELL);
+  // speckles
+  for (var i=0;i<speckles.length;i++){
+    var s = speckles[i];
+    ctx.fillStyle = "rgba(0,0,0,"+s.a+")";
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+  }
+  // grid
+  ctx.strokeStyle = "rgba(255,255,255,0.045)"; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (var gx=CELL;gx<W;gx+=CELL){ ctx.moveTo(gx,0); ctx.lineTo(gx,H); }
+  for (var gy=CELL;gy<H;gy+=CELL){ ctx.moveTo(0,gy); ctx.lineTo(W,gy); }
+  ctx.stroke();
+  // spawn pads
+  drawPad(92,H/2,"#35a6e8"); drawPad(W-92,H/2,"#ff7a3d");
+  // border wall
+  ctx.strokeStyle = "#1d2216"; ctx.lineWidth = 12; ctx.strokeRect(6,6,W-12,H-12);
+  ctx.strokeStyle = "rgba(255,210,122,0.35)"; ctx.lineWidth = 2;
+  ctx.setLineDash([14,10]); ctx.strokeRect(13,13,W-26,H-26); ctx.setLineDash([]);
+}
+function drawPad(x,y,color){
+  ctx.save();
+  ctx.strokeStyle = color; ctx.globalAlpha = 0.5; ctx.lineWidth = 2.5;
+  ctx.setLineDash([7,6]);
+  ctx.beginPath(); ctx.arc(x,y,34,0,Math.PI*2); ctx.stroke();
+  ctx.restore();
+}
+function drawObstacle(o){
+  var x=o.x, y=o.y;
+  if (o.type === "w"){
+    ctx.fillStyle = "#1d5f7a"; ctx.fillRect(x,y,CELL,CELL);
+    ctx.fillStyle = "#23708f"; ctx.fillRect(x,y,CELL,10);
+    ctx.strokeStyle = "rgba(160,225,255,0.55)"; ctx.lineWidth = 2;
+    for (var i=0;i<2;i++){
+      var wy = y+13+i*16, off = Math.sin(gameTime*2.2 + o.seed + i*1.7)*4;
+      ctx.beginPath();
+      ctx.moveTo(x+5+off,wy);
+      ctx.quadraticCurveTo(x+14+off,wy-4,x+22+off,wy);
+      ctx.quadraticCurveTo(x+30+off,wy+4,x+36+off,wy);
+      ctx.stroke();
+    }
+    return;
+  }
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  roundRect(x+2,y+4,CELL-2,CELL-2,4); ctx.fill();
+  if (o.type === "b"){
+    ctx.fillStyle = "#9c5233"; roundRect(x+1,y+1,CELL-2,CELL-2,4); ctx.fill();
+    ctx.fillStyle = "#b4633e"; roundRect(x+1,y+1,CELL-2,16,4); ctx.fill();
+    ctx.strokeStyle = "rgba(60,28,14,0.65)"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x+1,y+13); ctx.lineTo(x+CELL-1,y+13);
+    ctx.moveTo(x+1,y+26); ctx.lineTo(x+CELL-1,y+26);
+    ctx.moveTo(x+20,y+1); ctx.lineTo(x+20,y+13);
+    ctx.moveTo(x+10,y+13); ctx.lineTo(x+10,y+26);
+    ctx.moveTo(x+30,y+13); ctx.lineTo(x+30,y+26);
+    ctx.moveTo(x+20,y+26); ctx.lineTo(x+20,y+CELL-1);
+    ctx.stroke();
+    if (o.hp <= 20){ // cracks
+      ctx.strokeStyle = "rgba(30,14,6,0.85)"; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x+6,y+4); ctx.lineTo(x+16,y+16); ctx.lineTo(x+12,y+27); ctx.lineTo(x+22,y+37);
+      ctx.moveTo(x+16,y+16); ctx.lineTo(x+30,y+12);
+      ctx.stroke();
+    }
+  } else { // steel
+    var g = ctx.createLinearGradient(x,y,x,y+CELL);
+    g.addColorStop(0,"#8d99a6"); g.addColorStop(0.5,"#67727f"); g.addColorStop(1,"#4c565f");
+    ctx.fillStyle = g; roundRect(x+1,y+1,CELL-2,CELL-2,5); ctx.fill();
+    ctx.strokeStyle = "rgba(20,26,32,0.7)"; ctx.lineWidth = 2;
+    roundRect(x+5,y+5,CELL-10,CELL-10,3); ctx.stroke();
+    ctx.fillStyle = "#39424b";
+    [[9,9],[31,9],[9,31],[31,31]].forEach(function(p){
+      ctx.beginPath(); ctx.arc(x+p[0],y+p[1],2.6,0,Math.PI*2); ctx.fill();
+    });
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.fillRect(x+4,y+3,CELL-8,3);
+  }
+}
+function drawPowerup(p){
+  var bob = Math.sin(gameTime*3.4 + p.born)*3;
+  var blink = p.life < 3 ? (Math.sin(gameTime*14) > 0 ? 1 : 0.3) : 1;
+  ctx.save();
+  ctx.globalAlpha = blink;
+  ctx.translate(p.x, p.y+bob);
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.beginPath(); ctx.ellipse(0,18-bob,16,5,0,0,Math.PI*2); ctx.fill();
+  var g = ctx.createLinearGradient(0,-17,0,17);
+  g.addColorStop(0,"#fdf6d8"); g.addColorStop(1,"#f2d98a");
+  ctx.fillStyle = g; roundRect(-17,-17,34,34,8); ctx.fill();
+  ctx.strokeStyle = "#b98a1e"; ctx.lineWidth = 2.5; roundRect(-17,-17,34,34,8); ctx.stroke();
+  ctx.fillStyle = "#7a5a08"; ctx.strokeStyle = "#7a5a08";
+  if (p.type === "repair"){
+    ctx.fillStyle = "#2e9e4f";
+    ctx.fillRect(-3.5,-11,7,22); ctx.fillRect(-11,-3.5,22,7);
+  } else if (p.type === "rapid"){
+    ctx.fillStyle = "#e08a00";
+    ctx.beginPath();
+    ctx.moveTo(3,-12); ctx.lineTo(-6,2); ctx.lineTo(-0.5,2); ctx.lineTo(-3,12);
+    ctx.lineTo(6,-2); ctx.lineTo(0.5,-2); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle = "#2477b8";
+    ctx.beginPath();
+    ctx.moveTo(0,-12); ctx.lineTo(10,-8); ctx.lineTo(10,1);
+    ctx.quadraticCurveTo(10,9,0,13);
+    ctx.quadraticCurveTo(-10,9,-10,1);
+    ctx.lineTo(-10,-8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.beginPath(); ctx.arc(-3,-4,3,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = blink;
+  ctx.font = "700 12px 'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.textAlign = "center";
+  var label = p.type==="repair"?"维修":(p.type==="rapid"?"速射":"护盾");
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  var wdt = ctx.measureText(label).width + 12;
+  roundRect(p.x-wdt/2, p.y+20+bob, wdt, 17, 8); ctx.fill();
+  ctx.fillStyle = "#ffe9a8";
+  ctx.fillText(label, p.x, p.y+32.5+bob);
+  ctx.restore();
+}
+function drawTank(t){
+  if (!t.alive) return;
+  var main = t.isPlayer ? "#1d84c4" : "#e05a26";
+  var light = t.isPlayer ? "#4db2e8" : "#ff8a4d";
+  var dark = t.isPlayer ? "#0f5a8a" : "#a83e12";
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,0.32)";
+  ctx.beginPath(); ctx.ellipse(t.x+3,t.y+6,26,19,0,0,Math.PI*2); ctx.fill();
+  // shield ring
+  if (gameTime < t.shieldUntil){
+    ctx.save();
+    ctx.strokeStyle = "rgba(120,210,255,0.85)"; ctx.lineWidth = 3;
+    ctx.setLineDash([10,7]); ctx.lineDashOffset = -gameTime*40;
+    ctx.beginPath(); ctx.arc(t.x,t.y,33,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle = "rgba(120,210,255,0.10)";
+    ctx.beginPath(); ctx.arc(t.x,t.y,33,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  // hull
+  ctx.save();
+  ctx.translate(t.x,t.y); ctx.rotate(t.hull);
+  // tracks
+  [-1,1].forEach(function(side){
+    var ty = side>0 ? 9 : -19;
+    ctx.fillStyle = "#26282a"; roundRect(-23,ty,46,10,5); ctx.fill();
+    ctx.fillStyle = "#3c3f42";
+    for (var i=0;i<5;i++){
+      var wx = -16+i*8 + ((t.trackPhase*4)%8)*0; // wheels stay, treads move
+      ctx.beginPath(); ctx.arc(wx,ty+5,3.1,0,Math.PI*2); ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var j=0;j<7;j++){
+      var lx = -21 + ((j*7 + t.trackPhase*10) % 42);
+      ctx.moveTo(lx,ty+1.5); ctx.lineTo(lx,ty+8.5);
+    }
+    ctx.stroke();
+  });
+  // hull body
+  var g = ctx.createLinearGradient(0,-15,0,15);
+  g.addColorStop(0,light); g.addColorStop(0.55,main); g.addColorStop(1,dark);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(-20,-13); ctx.lineTo(12,-13); ctx.lineTo(22,-6);
+  ctx.lineTo(22,6); ctx.lineTo(12,13); ctx.lineTo(-20,13);
+  ctx.quadraticCurveTo(-23,0,-20,-13);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 1.6; ctx.stroke();
+  // hull details
+  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.fillRect(-18,-11,26,3.5);
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fillRect(-19,7,10,4); // exhaust / vent
+  ctx.fillStyle = "#ffe9a8"; // headlights
+  ctx.beginPath(); ctx.arc(19,-8,2.2,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(19,8,2.2,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // turret
+  ctx.save();
+  ctx.translate(t.x,t.y); ctx.rotate(t.turret);
+  var recoilX = -t.recoil*4;
+  ctx.fillStyle = "#33373b";
+  roundRect(8+recoilX,-3.4,26,6.8,3); ctx.fill();
+  ctx.fillStyle = "#222528";
+  roundRect(28+recoilX,-4.6,8,9.2,2.5); ctx.fill(); // muzzle brake
+  var tg = ctx.createRadialGradient(-4,-5,2,0,0,15);
+  tg.addColorStop(0,light); tg.addColorStop(1,dark);
+  ctx.fillStyle = tg;
+  ctx.beginPath(); ctx.arc(0,0,13.5,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = dark;
+  ctx.beginPath(); ctx.arc(-2,0,6.5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.font = "900 10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(t.isPlayer ? "你" : "C", -2, 0.5);
+  // antenna
+  ctx.strokeStyle = "rgba(20,20,20,0.8)"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(-9,-8);
+  ctx.quadraticCurveTo(-16,-16,-13,-24); ctx.stroke();
+  ctx.fillStyle = "#ffd27a";
+  ctx.beginPath(); ctx.arc(-13,-24,2,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  if (t.hitFlash > 0){
+    ctx.fillStyle = "rgba(255,255,255," + (t.hitFlash/0.14*0.55) + ")";
+    ctx.beginPath(); ctx.arc(t.x,t.y,24,0,Math.PI*2); ctx.fill();
+  }
+  if (gameTime < t.rapidUntil){
+    ctx.fillStyle = "rgba(255,210,122,0.9)";
+    ctx.font = "900 13px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("速", t.x+24, t.y-24);
+  }
+  // nameplate + mini hp
+  var label = t.isPlayer ? "你" : "Muse";
+  ctx.font = "800 12px 'PingFang SC','Microsoft YaHei',sans-serif";
+  var lw = ctx.measureText(label).width + 14;
+  ctx.fillStyle = "rgba(12,16,10,0.62)";
+  roundRect(t.x-lw/2, t.y-46, lw, 17, 8); ctx.fill();
+  ctx.fillStyle = t.isPlayer ? "#8fd2f7" : "#ffb98a";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(label, t.x, t.y-37);
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  roundRect(t.x-23, t.y-27, 46, 6, 3); ctx.fill();
+  ctx.fillStyle = t.hp > 30 ? (t.isPlayer?"#35a6e8":"#ff7a3d") : "#e83c2a";
+  if (t.hp > 0){ roundRect(t.x-22, t.y-26, 44*clamp(t.hp/MAX_HP,0,1), 4, 2); ctx.fill(); }
+}
+/* ---- Brain overlay: make the AI's thinking visible on the arena ---- */
+function drawBrainTag(x, y, text, color){
+  ctx.font = "800 13px 'PingFang SC','Microsoft YaHei',sans-serif";
+  var w = ctx.measureText(text).width + 14;
+  var bx = clamp(x - w/2, 8, W - w - 8), by = clamp(y, 8, H - 26);
+  ctx.fillStyle = "rgba(12,16,10,0.68)";
+  roundRect(bx, by, w, 19, 9); ctx.fill();
+  ctx.fillStyle = color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, bx + w/2, by + 10);
+}
+function brainOverlayActive(){
+  return brain.enabled && ai.alive &&
+    (state === "playing" || state === "countdown" || state === "roundEnd");
+}
+function drawBrainLines(){
+  if (!brainOverlayActive()) return;
+  ctx.save();
+  // line of sight: green = can see you, red = blocked by a wall
+  if (player.alive){
+    ctx.setLineDash([8,8]);
+    ctx.lineDashOffset = -gameTime*32;
+    ctx.strokeStyle = ai.los ? "rgba(140,240,150,0.55)" : "rgba(255,90,70,0.6)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(ai.x, ai.y); ctx.lineTo(player.x, player.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // movement target marker
+  if (ai.targetX || ai.targetY){
+    var pr = 12 + Math.sin(gameTime*5)*3;
+    ctx.strokeStyle = "rgba(255,150,80,0.95)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(ai.targetX, ai.targetY, pr, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ai.targetX-pr-5, ai.targetY); ctx.lineTo(ai.targetX-pr+4, ai.targetY);
+    ctx.moveTo(ai.targetX+pr-4, ai.targetY); ctx.lineTo(ai.targetX+pr+5, ai.targetY);
+    ctx.moveTo(ai.targetX, ai.targetY-pr-5); ctx.lineTo(ai.targetX, ai.targetY-pr+4);
+    ctx.moveTo(ai.targetX, ai.targetY+pr-4); ctx.lineTo(ai.targetX, ai.targetY+pr+5);
+    ctx.stroke();
+    drawBrainTag(ai.targetX, ai.targetY + pr + 6, "移动目标", "#ffb98a");
+  }
+  // predicted aim point (where it thinks you will be)
+  if (player.alive && (ai.aimX || ai.aimY)){
+    ctx.strokeStyle = "rgba(255,210,122,0.95)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(ai.aimX, ai.aimY, 14, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ai.aimX-20, ai.aimY); ctx.lineTo(ai.aimX+20, ai.aimY);
+    ctx.moveTo(ai.aimX, ai.aimY-20); ctx.lineTo(ai.aimX, ai.aimY+20);
+    ctx.stroke();
+    if (ai.leadPx > 8) drawBrainTag(ai.aimX, ai.aimY - 42, "预判落点", "#ffe9a8");
+  }
+  // dodge arrow
+  if (gameTime < ai.dodgeUntil){
+    var ex = ai.x + Math.cos(ai.dodgeAngle)*68, ey = ai.y + Math.sin(ai.dodgeAngle)*68;
+    ctx.strokeStyle = "rgba(124,199,242,0.95)"; ctx.fillStyle = "rgba(124,199,242,0.95)";
+    ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(ai.x, ai.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(ai.dodgeAngle);
+    ctx.beginPath(); ctx.moveTo(12,0); ctx.lineTo(-4,-8); ctx.lineTo(-4,8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawThoughtBubble(){
+  if (!brainOverlayActive()) return;
+  var text = gameTime < ai.dodgeUntil ? "躲炮弹！" : (ai.intent || "思考中");
+  ctx.save();
+  ctx.font = "800 15px 'PingFang SC','Microsoft YaHei',sans-serif";
+  var bw = ctx.measureText(text).width + 24, bh = 29;
+  var bx = clamp(ai.x - bw/2, 10, W - bw - 10);
+  var by = clamp(ai.y - 96, 10, H - bh - 10);
+  // tail
+  ctx.fillStyle = "rgba(255,248,235,0.95)";
+  ctx.beginPath();
+  ctx.moveTo(ai.x - 7, by + bh - 2);
+  ctx.lineTo(ai.x + 7, by + bh - 2);
+  ctx.lineTo(ai.x, Math.min(ai.y - 30, by + bh + 13));
+  ctx.closePath(); ctx.fill();
+  roundRect(bx, by, bw, bh, 13); ctx.fill();
+  ctx.strokeStyle = "rgba(224,90,38,0.85)"; ctx.lineWidth = 2;
+  roundRect(bx, by, bw, bh, 13); ctx.stroke();
+  ctx.fillStyle = "#7a2d0c"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, bx + bw/2, by + bh/2 + 1);
+  ctx.restore();
+}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  if (shake > 0.2) ctx.translate(rand(-shake,shake)*0.6, rand(-shake,shake)*0.6);
+  drawFloor();
+  // track marks
+  tracks.forEach(function(tr){
+    ctx.save();
+    ctx.translate(tr.x,tr.y); ctx.rotate(tr.a);
+    ctx.fillStyle = "rgba(0,0,0," + (0.20*clamp(tr.life/3.6,0,1)) + ")";
+    ctx.fillRect(-4,-3.4,8,6.8);
+    ctx.restore();
+  });
+  // water under tanks, walls over floor
+  obstacles.forEach(function(o){ if (o.type==="w") drawObstacle(o); });
+  powerups.forEach(drawPowerup);
+  drawBrainLines();
+  drawTank(player); drawTank(ai);
+  obstacles.forEach(function(o){ if (o.type!=="w") drawObstacle(o); });
+  // bullets
+  bullets.forEach(function(b){
+    var a = Math.atan2(b.vy,b.vx);
+    ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(a);
+    var g = ctx.createLinearGradient(-14,0,6,0);
+    g.addColorStop(0,"rgba(255,170,60,0)");
+    g.addColorStop(1,"rgba(255,205,110,0.95)");
+    ctx.fillStyle = g; roundRect(-15,-2.6,19,5.2,2.6); ctx.fill();
+    ctx.fillStyle = "#fff3d0";
+    ctx.beginPath(); ctx.arc(3,0,3.6,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+  // particles
+  particles.forEach(function(p){
+    ctx.globalAlpha = clamp(p.life/p.max,0,1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size*clamp(p.life/p.max,0.25,1),0,Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  shockwaves.forEach(function(s){
+    ctx.strokeStyle = "rgba(255,200,120," + (0.7*clamp(s.life/s.max,0,1)) + ")";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.stroke();
+  });
+  // floaters
+  ctx.font = "900 16px 'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.textAlign = "center";
+  floaters.forEach(function(f){
+    ctx.globalAlpha = clamp(f.life/0.9,0,1);
+    ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,0.6)";
+    ctx.strokeText(f.text,f.x,f.y);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text,f.x,f.y);
+  });
+  ctx.globalAlpha = 1;
+  drawThoughtBubble();
+  ctx.restore();
+}
+
+/* ================= Canvas sizing (DPR) ================= */
+var dpr = 1;
+function fitCanvas(){
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = W*dpr; canvas.height = H*dpr;
+}
+window.addEventListener("resize", fitCanvas);
+fitCanvas();
+
+/* ================= Main loop ================= */
+var lastTs = null;
+function frame(ts){
+  requestAnimationFrame(frame);
+  if (lastTs === null) lastTs = ts;
+  var dt = Math.min(0.033, (ts-lastTs)/1000);
+  lastTs = ts;
+  if (state === "paused"){ draw(); return; }
+  gameTime += dt;
+
+  [player,ai].forEach(function(t){
+    t.cooldown = Math.max(0, t.cooldown-dt);
+    t.hitFlash = Math.max(0, t.hitFlash-dt);
+    t.recoil = Math.max(0, t.recoil - dt*7);
+  });
+
+  if (state === "countdown"){
+    stateTimer -= dt;
+    countdownEl.textContent = stateTimer > 0.9 ? ("第 " + round + " 回合") :
+                              stateTimer > 0.45 ? "准备……" : "开战！";
+    if (stateTimer <= 0){
+      state = "playing";
+      countdownEl.hidden = true;
+    }
+  } else if (state === "playing"){
+    roundTimer -= dt;
+    updateTimerLabel();
+    updatePlayer(dt);
+    updateAI(dt);
+    // tank vs tank push
+    if (player.alive && ai.alive){
+      var d = dist(player.x,player.y,ai.x,ai.y), minD = player.r+ai.r+2;
+      if (d > 0.01 && d < minD){
+        var push = (minD-d)/2, ux = (player.x-ai.x)/d, uy = (player.y-ai.y)/d;
+        if (!tankBlocked(player.x+ux*push, player.y+uy*push, player.r)){ player.x += ux*push; player.y += uy*push; }
+        if (!tankBlocked(ai.x-ux*push, ai.y-uy*push, ai.r)){ ai.x -= ux*push; ai.y -= uy*push; }
+      }
+    }
+    updateBullets(dt);
+    dropTracks(dt);
+    // powerups
+    powerupTimer -= dt;
+    if (powerupTimer <= 0 && powerups.length === 0){
+      spawnPowerup(); powerupTimer = rand(10,15);
+    }
+    for (var i=powerups.length-1;i>=0;i--){
+      var p = powerups[i];
+      p.life -= dt;
+      var got = null;
+      if (player.alive && dist(p.x,p.y,player.x,player.y) < 36) got = player;
+      else if (ai.alive && dist(p.x,p.y,ai.x,ai.y) < 36) got = ai;
+      if (got){ applyPowerup(got,p); powerups.splice(i,1); }
+      else if (p.life <= 0) powerups.splice(i,1);
+    }
+    // round resolution
+    if (!player.alive || !ai.alive){
+      endRound(!player.alive && !ai.alive ? "draw" : (!ai.alive ? "you" : "Muse"));
+    } else if (roundTimer <= 0){
+      if (player.hp === ai.hp) endRound("draw");
+      else endRound(player.hp > ai.hp ? "you" : "Muse");
+      say("时间到！按剩余装甲判定这一回合。", true);
+    }
+  } else if (state === "roundEnd"){
+    updateBullets(dt);
+    stateTimer -= dt;
+    if (stateTimer <= 0){
+      if (scoreYou >= WIN_SCORE || scoreClaude >= WIN_SCORE) endMatch();
+      else { round++; resetRound(); beginCountdown(); }
+    }
+  }
+  // brain heartbeat: a perception summary every few seconds, even if
+  // the intent hasn't changed, so the thinking stream never goes silent
+  if (state === "playing" && gameTime - brain.lastHeartbeatAt > 3.5){
+    brain.lastHeartbeatAt = gameTime;
+    brainLog("感知", "距离你 " + Math.round(ai.dToPlayer) + "px，" +
+      (ai.los ? "有通视" : "无通视") + "；我装甲 " + Math.max(0,Math.round(ai.hp)) +
+      " / 你装甲 " + Math.max(0,Math.round(player.hp)) +
+      "。继续「" + ai.intent + "」，适应距离 " + Math.round(ai.adaptRange) +
+      "px，已决策 " + brain.decisions + " 次。");
+  }
+  brain.uiTimer -= dt;
+  if (brain.uiTimer <= 0){ brain.uiTimer = 0.12; updateBrainUI(); }
+  updateFx(dt);
+  draw();
+}
+requestAnimationFrame(frame);
+updateHUD(); updateTimerLabel();
+brainLog("待机", "大脑已上线，还没开战。点「开始对战」后，我的每一次感知、决策、预判和开火理由都会记在这里。");
+updateBrainUI();
+
+/* ================= UI wiring ================= */
+function togglePause(){
+  if (state === "playing" || state === "countdown"){
+    state = "paused";
+    pauseOverlay.hidden = false;
+    $("pauseBtn").textContent = "继续";
+  } else if (state === "paused"){
+    state = countdownEl.hidden ? "playing" : "countdown";
+    pauseOverlay.hidden = true;
+    $("pauseBtn").textContent = "暂停";
+  }
+}
+$("startBtn").addEventListener("click", function(){ ensureAudio(); startMatch(); });
+$("restartBtn").addEventListener("click", function(){ ensureAudio(); startMatch(); });
+$("pauseBtn").addEventListener("click", function(){ ensureAudio(); togglePause(); });
+$("resumeBtn").addEventListener("click", togglePause);
+$("soundBtn").addEventListener("click", function(){
+  soundOn = !soundOn;
+  this.textContent = "音效：" + (soundOn ? "开" : "关");
+  this.setAttribute("aria-pressed", String(soundOn));
+  if (soundOn){ ensureAudio(); sfx.pickup(); }
+});
+$("brainToggle").addEventListener("click", function(){
+  brain.enabled = !brain.enabled;
+  $("brainPanel").classList.toggle("brain-off", !brain.enabled);
+  this.textContent = "透视：" + (brain.enabled ? "开" : "关");
+  this.setAttribute("aria-pressed", String(brain.enabled));
+  if (brain.enabled) updateBrainUI();
+});
+document.querySelectorAll("[data-diff]").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    difficulty = btn.getAttribute("data-diff");
+    document.querySelectorAll("[data-diff]").forEach(function(b){
+      b.setAttribute("aria-pressed", String(b === btn));
+    });
+    brainLog("参数", "切换到" + brainParamsText());
+    updateBrainUI();
+    ensureAudio();
+    say(difficulty === "easy" ? "简单模式？好，我收着点打。" :
+        difficulty === "hard" ? "困难模式！路径规划、截击预判、逐帧躲炮全开，别后悔。" :
+        difficulty === "hell" ? "地狱模式！我不留情面了——被打爆别怪我没提醒你。" :
+        "普通模式。提醒一句：升级后的普通档，已经不是以前那个普通了。", true);
+  });
+});
+document.addEventListener("visibilitychange", function(){
+  if (document.hidden && (state === "playing" || state === "countdown")) togglePause();
+});
+arenaEl.addEventListener("touchmove", function(e){ e.preventDefault(); }, { passive:false });
+})();
+</script>
+</body>
+</html>
